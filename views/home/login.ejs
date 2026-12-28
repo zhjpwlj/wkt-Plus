@@ -1,1192 +1,1615 @@
 <%#
-  login.ejs — まなびノート / 学習コラム
-  想定 locals: title, notice （任意・未定義でも動作します）
+  数学の学び方ノート — login.ejs
+  ─────────────────────────────────────────────
+  ルートから渡せる値（すべて任意。未定義でも壊れません）:
+    title            ページタイトル
+    description      meta description
+    csrfToken        CSRF トークン（ある場合だけ hidden で出力）
+    theme            'dark' | 'light'（初期テーマ。JS が localStorage で上書き）
+    notice           上部に表示するお知らせ文
+    newsletterAction ニュースレターの POST 先（既定 '#'）
+    faqs             [{ q: '質問', a: '回答' }, ...]（省略時は内蔵の 8 問）
 %>
 <%
-  const pageTitle     = (typeof title !== 'undefined' && title) ? title : 'まなびノート | 動画と演習で学べるオンライン学習';
-  const noticeMessage = (typeof notice !== 'undefined' && notice) ? notice : null;
+  const pageTitle = (typeof title !== 'undefined' && title)
+    ? title
+    : '数学の学び方ノート ― 学習ブログ';
 
-  // --- 表示用のダミーデータ（実データに差し替えてください） ---
-  const categories = [
-    { name: 'プログラミング', count: 214, mark: '⌘' },
-    { name: 'デザイン',       count: 128, mark: '✎' },
-    { name: '英語・語学',     count: 176, mark: 'A' },
-    { name: 'ビジネススキル', count: 143, mark: '◲' },
-    { name: '数学・統計',     count:  97, mark: '∑' },
-    { name: 'データ分析',     count: 121, mark: '◉' },
-    { name: '動画編集',       count:  84, mark: '▤' },
-    { name: '資格対策',       count: 158, mark: '◎' }
+  const pageDesc = (typeof description !== 'undefined' && description)
+    ? description
+    : '数学の勉強をやり直したい人に向けて、学習の順番と練習の手順を基礎から書き残す長いノート。一次方程式、連立方程式、二次方程式、関数、図形、確率まで。';
+
+  const csrf = (typeof csrfToken !== 'undefined' && csrfToken) ? csrfToken : '';
+  const initialTheme = (typeof theme !== 'undefined' && theme === 'light') ? 'light' : 'dark';
+  const noticeText = (typeof notice !== 'undefined' && notice) ? notice : '';
+  const newsletterAction = (typeof newsletterAction !== 'undefined' && newsletterAction)
+    ? newsletterAction
+    : '#';
+  const year = new Date().getFullYear();
+
+  const defaultFaqs = [
+    { q: '数学が苦手なのですが、どこから始めればいいですか？',
+      a: 'まずは中学の一次方程式から始めるのがおすすめです。移項や係数の意味が分かっていないと、その先の二次方程式や関数で必ず止まります。第3章の「3つの段階」を1章だけでも実践してみてください。' },
+    { q: '公式は覚えたほうがいいですか？',
+      a: '覚えること自体は構いませんが、それだけでは解けません。解の公式のように、手順から作り直せるものを1つでも持っておくと、忘れても立て直せます。まずは「なぜその形になるか」を1回追ってみてください。' },
+    { q: '1日にどれくらい勉強すればいいですか？',
+      a: '平日20分、土曜45分くらいが続けやすい目安です。長くやる日をつくるより、短くても毎日触れるほうが定着します。日曜は休む前提で計画を立てると、息切れしにくくなります。' },
+    { q: '計算ミスが多いのですが、どうすれば減りますか？',
+      a: 'ミスを「符号」「計算」「読み取り」の3種類に分けて記録してみてください。自分の癖が見えると、対策が具体的になります。1行に1つの操作だけを書くのも効果的です。' },
+    { q: '答えが合っていれば、途中式は書かなくてもいいですか？',
+      a: 'テストでは書いたほうが安全です。学習の段階では、途中式を書くこと自体が理解の確認になります。答えだけ合っていても、手順を説明できないなら、それは再現できる状態ではありません。' },
+    { q: '文章題がどうしても解けません。',
+      a: '式を立てる前に、与えられた条件を図や表に書き出してみてください。頭の中だけで式を作ろうとすると、条件を見落とします。「何を x とおくか」を先に決めるのも大切です。' },
+    { q: '因数分解が思いつきません。',
+      a: '最後の数の約数を順に試してみてください。x²+5x+6 なら、6の約数 1, 2, 3, 6 を順に確認すれば、2と3が条件を満たすと分かります。「探す」より「試す」ほうが確実です。' },
+    { q: 'ルートの足し算が分かりません。',
+      a: '√a + √b は √(a+b) にはなりません。数値が違うことは、小数に直して確認できます。まとめられるのは掛け算だけ、と覚えておくと混乱しにくくなります。' }
   ];
 
-  const articles = [
-    { date: '2026.12.18', cat: '学習法',       title: '続かない人のための「1日10分」設計術',            excerpt: '「やる気が出たら始める」をやめると、学習は続きます。時間の確保よりも先に決めるべき3つのことを整理しました。', read: 6 },
-    { date: '2026.12.11', cat: 'プログラミング', title: '独学でつまずく3つのポイントと、その避け方',        excerpt: 'エラーが出たときに検索する前へ止まってしまう、写経だけで満足してしまう。初学者がハマりやすい罠を解説します。', read: 8 },
-    { date: '2026.12.04', cat: '英語',         title: '「聞き取れない」を分解する ― 音・語彙・速度の話', excerpt: 'リスニングの苦手はひとつではありません。原因を3つに分けて、それぞれに合った練習法を紹介します。', read: 7 },
-    { date: '2026.11.27', cat: 'データ分析',   title: 'Excelだけで始めるデータ集計の第一歩',              excerpt: '関数を覚える前に、表の作り方を整えるだけで集計は驚くほど楽になります。今日から使える考え方です。', read: 5 },
-    { date: '2026.11.20', cat: '資格',         title: '社会人が資格試験の勉強時間をどう作るか',            excerpt: '平日のまとまった時間は取れない前提で計画を立てます。通勤・昼休み・寝る前の使い分けを具体的に。', read: 6 },
-    { date: '2026.11.13', cat: 'デザイン',     title: '伝わるスライドは「余白」から考える',               excerpt: '情報を詰め込むほど伝わらなくなる理由と、余白を使って読み手の視線を導く基本的な考え方を紹介します。', read: 4 },
-    { date: '2026.11.06', cat: '学習法',       title: '復習のタイミングは「忘れかけた頃」に',              excerpt: '覚えた直後に何度も見返すより、少し忘れかけた頃に1回思い出すほうが記憶に残ります。その理由と実践法です。', read: 5 },
-    { date: '2026.10.30', cat: '数学',         title: '公式を覚える前に、成り立ちを一度たどる',            excerpt: '公式は「使える形」で覚えると応用が利きます。二次方程式を例に、導出を一度自分で追う意味を考えます。', read: 7 },
-    { date: '2026.10.23', cat: '英語',         title: '単語帳を「眺めるだけ」にしない使い方',              excerpt: 'ページをめくっている時間は、実は記憶に残りにくい時間です。能動的に思い出す使い方に切り替えましょう。', read: 5 },
-    { date: '2026.10.16', cat: 'ビジネス',     title: '議事録を書く練習は、要約の練習になる',              excerpt: '「誰が」「何を決めたか」を3行で残す。地味ですが、読解と要約の力を最短で鍛えられる習慣です。', read: 4 },
-    { date: '2026.10.09', cat: 'プログラミング', title: 'エラーメッセージの読み方入門',                    excerpt: 'エラー文は敵ではなく案内役です。最初に読むべき行、よく出る単語、検索のしかたを順番に説明します。', read: 9 },
-    { date: '2026.10.02', cat: '学習法',       title: 'ノートは「きれいに」書かなくていい',                excerpt: '清書に時間を使うより、自分の言葉で短くまとめるほうが身につきます。続けられるノートの形を考えます。', read: 5 },
-    { date: '2026.09.25', cat: '数学',         title: '文章題が解けないときの「図に書く」習慣',            excerpt: '式を立てる前に、与えられた条件を図や表にしてみます。頭の中だけで考えないことが近道です。', read: 6 },
-    { date: '2026.09.18', cat: 'デザイン',     title: '配色に迷ったら「3色まで」と決める',                excerpt: '色を増やすほど、伝えたいことがぼやけます。ベース・アクセント・文字色の3つに絞る考え方を紹介します。', read: 4 },
-    { date: '2026.09.11', cat: '資格',         title: '過去問は「解く前」に読むのも手',                    excerpt: 'いきなり解くより、出題の形を先に知っておくほうが学習の地図が描きやすくなります。', read: 5 }
-  ];
-
-  const tips = [
-    { no: '01', title: '始める前に「5分だけ」と決める',
-      body: '最初から1時間を目標にすると、机に向かうまでの心理的な抵抗が大きくなります。「5分だけやってみる」と決めると始めやすく、実際にはそのまま続くことが多いです。' },
-    { no: '02', title: '1回の学習は1テーマに絞る',
-      body: 'あれもこれもと手を広げると、どれも中途半端になります。その日のテーマを1つだけ決めて、終わったら「今日はここまで」と区切ります。' },
-    { no: '03', title: '読む前に問いを立てる',
-      body: '「この章で何がわかるようになるか」を先に想像してから読み始めると、同じ文章でも頭に残る量が変わります。見出しを読んで1行メモを取るだけでも効果があります。' },
-    { no: '04', title: '終わりに3行でまとめる',
-      body: '学習の最後に、自分の言葉で3行だけ書きます。うまく書けなかった部分が、次に復習すべき場所になります。' },
-    { no: '05', title: '翌日に10分だけ復習する',
-      body: '覚えたその日に何度も見返すより、翌日に1回思い出すほうが定着しやすいとされます。前日のまとめを読み返すだけで十分です。' },
-    { no: '06', title: '手を動かす時間を必ず入れる',
-      body: '動画や本を読む時間と同じくらい、問題を解く・書く・打ち込む時間を確保します。手を動かすと、わかったつもりだった箇所が見つかります。' },
-    { no: '07', title: '記録は「時間」ではなく「やったこと」で残す',
-      body: '「30分やった」より「確認問題を5問解いた」と残すほうが、進んでいる実感を得やすく、次にやることも決めやすくなります。' }
-  ];
-
-  const techniques = [
-    { name: '分散学習',   what: '同じ内容を、間隔をあけて複数回に分けて学ぶ',           when: '単語・用語・公式など、覚える量が多いとき',     span: '1回10〜15分' },
-    { name: '検索練習',   what: '答えを見ずに、まず自分で思い出してみる',               when: 'テスト前の確認、記憶の定着を狙うとき',         span: '1回5〜10分' },
-    { name: '交互学習',   what: '似た分野の問題を混ぜて解く',                           when: '解法の使い分けを身につけたいとき',             span: '1回20分' },
-    { name: '自己説明',   what: '学んだことを、相手に説明するつもりで言葉にする',       when: '理解が浅いと感じるとき、概念を整理したいとき', span: '1回5分' },
-    { name: '集中タイマー', what: '25分集中して5分休む、を繰り返す',                    when: 'なかなか集中が続かないとき、作業量を確保したいとき', span: '1セット30分' }
-  ];
-
-  const planner = [
-    { day: '月', time: '20分', plan: '前週のまとめを読み返す' },
-    { day: '火', time: '20分', plan: '新しい講義を1本見る' },
-    { day: '水', time: '20分', plan: '確認問題を5問解く' },
-    { day: '木', time: '20分', plan: '間違えた問題だけ解き直す' },
-    { day: '金', time: '20分', plan: '講義を1本見て、3行でまとめる' },
-    { day: '土', time: '45分', plan: 'まとまった課題に取り組む' },
-    { day: '日', time: '—',    plan: '休む（必要なときだけ振り返り）' }
-  ];
-
-  const checklist = [
-    { id: 'start', label: '今日のテーマを1つに決めた' },
-    { id: 'time',  label: '学習時間を決めた（5分でも可）' },
-    { id: 'ask',   label: '読む前に、答えたい問いを1つ書いた' },
-    { id: 'hand',  label: '手を動かす時間を作った' },
-    { id: 'note',  label: '最後に3行でまとめた' },
-    { id: 'next',  label: '明日の復習内容をメモした' }
-  ];
-
-  const tools = [
-    { name: 'キッチンタイマー', desc: '画面の時計を見ないで済むので、集中が切れにくくなります。' },
-    { name: '罫線ノート',       desc: '1ページに1テーマ。余白を残すと、あとで書き足せます。' },
-    { name: '単語カード',       desc: '表に問い、裏に答え。持ち歩けるので移動中にも使えます。' },
-    { name: '月間カレンダー',   desc: 'やった日に印をつけるだけ。続いているかが一目でわかります。' },
-    { name: 'イヤホン',         desc: '周囲の音を一定にすると、短時間でも集中しやすくなります。' },
-    { name: '小さなホワイトボード', desc: '手順や図を何度も書き直せるので、考える過程を残せます。' }
-  ];
-
-  const courses = [
-    { title: 'はじめてのWeb開発 ― HTML/CSSから公開まで', cat: 'プログラミング', min: 96,  lesson: 18, rating: '4.7', level: '入門' },
-    { title: 'Excel関数で学ぶデータ集計の基本',          cat: 'データ分析',   min: 74,  lesson: 14, rating: '4.6', level: '入門' },
-    { title: '伝わるスライド資料のつくり方',              cat: 'デザイン',     min: 52,  lesson: 10, rating: '4.5', level: '初級' },
-    { title: '中学数学の総復習 ― 方程式と関数',           cat: '数学・統計',   min: 128, lesson: 24, rating: '4.8', level: '入門' },
-    { title: 'ビジネス英会話 24の場面フレーズ',           cat: '英語・語学',   min: 63,  lesson: 12, rating: '4.4', level: '初級' },
-    { title: '基本情報技術者試験 対策講座',               cat: '資格対策',     min: 210, lesson: 36, rating: '4.6', level: '中級' }
-  ];
-
-  const editors = [
-    { initial: '編', name: '編集部・佐藤', role: '学習設計', note: '元塾講師。10年分の教材づくりから、続けやすさを重視した講座構成を担当しています。' },
-    { initial: '編', name: '編集部・鈴木', role: '動画制作', note: '短い講義でも要点が残るように、1本ごとに「結論→理由→例」の順で構成しています。' },
-    { initial: '編', name: '編集部・田中', role: '演習問題', note: '間違いやすい箇所をデータから拾い、ヒントの出し方を設計しています。' }
-  ];
-
-  const voices = [
-    { name: 'M.S', job: '会社員・30代', text: '通勤の20分で1講義ずつ進めています。演習があるので、見っぱなしにならないのが助かります。' },
-    { name: 'K.T', job: '大学生・20代', text: '前提知識がない分野も、用語の説明から入ってくれるので挫折しませんでした。' },
-    { name: 'A.N', job: '育児中・30代', text: '短い講義なので、子供が寝たあとのまとまった時間がなくても続けられています。' }
-  ];
-
-  const faqs = [
-    { q: '無料プランだけでも学習できますか？',
-      a: 'はい。基本プランでは、入門〜初級の講座を中心に無料で受講できます。演習の回数や学習履歴の保存期間には上限があります。' },
-    { q: '1つの講義はどのくらいの長さですか？',
-      a: '1本あたり5〜15分を目安に構成しています。1本ごとに区切りがあるので、途中から再開しやすい設計です。' },
-    { q: 'スマートフォンやタブレットでも見られますか？',
-      a: 'ブラウザから利用できるため、スマートフォン・タブレット・PCのいずれでも受講できます。学習の進捗は端末をまたいで引き継がれます。' },
-    { q: '学習の記録はあとから削除できますか？',
-      a: 'はい。マイページの「学習履歴」から、講座ごと・期間ごとに削除できます。削除した記録は元に戻せません。' },
-    { q: '途中で解約した場合、それまでの学習はどうなりますか？',
-      a: '解約後も、無料プランの範囲で学習履歴の閲覧は続けられます。有料プラン限定の講義は、次回更新日まで視聴できます。' },
-    { q: '支払い方法を教えてください。',
-      a: 'クレジットカードと各種キャリア決済に対応しています。有料プランはいつでも解約でき、解約後は次回更新日まで利用できます。' },
-    { q: '講座の追加のリクエストはできますか？',
-      a: 'はい。お問い合わせフォームから、扱ってほしい分野や講座名をお知らせください。内容を確認のうえ、制作の予定を検討します。' },
-    { q: '学校や会社でまとめて契約できますか？',
-      a: '学校・法人向けのプランをご用意しています。担当者さま向けの管理画面から受講状況を確認できます。詳細はお問い合わせください。' }
-  ];
+  const faqList = (typeof faqs !== 'undefined' && Array.isArray(faqs) && faqs.length)
+    ? faqs
+    : defaultFaqs;
 %>
 <!DOCTYPE html>
-<html lang="ja">
+<html lang="ja" data-theme="<%= initialTheme %>">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><%= pageTitle %></title>
-<meta name="description" content="まなびノートは、5〜15分の短い講義と演習で学べるオンライン学習サービスです。学習コラムでは、続け方やつまずきの解消法、今日から使える学習のヒントを紹介しています。">
+<meta name="description" content="<%= pageDesc %>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@500;700;900&family=Noto+Sans+JP:wght@400;500;700&display=swap">
 <style>
   :root {
-    --ink: #17202e;
-    --ink-soft: #4f5b73;
-    --ink-mute: #8491a8;
-    --line: #e4e8f1;
-    --line-soft: #eef1f7;
-    --bg: #f6f8fc;
-    --card: #ffffff;
-    --brand: #2f6bff;
-    --brand-dark: #1f4fd0;
-    --brand-soft: #eef3ff;
-    --accent: #00a37a;
-    --accent-soft: #e7f7f1;
-    --gold: #b8860b;
-    --warn-bg: #fff5e5;
-    --warn-line: #f0cf9b;
-    --warn-ink: #7a4b00;
-    --err-bg: #fdecec;
-    --err-line: #f2b8b8;
-    --err-ink: #8c1d1d;
-    --radius: 16px;
-    --radius-sm: 11px;
-    --shadow: 0 12px 34px rgba(20, 32, 60, .09);
-    --shadow-sm: 0 3px 10px rgba(20, 32, 60, .05);
-    --shadow-lg: 0 26px 60px rgba(20, 32, 60, .16);
-    --max: 1080px;
-    --serif: "Hiragino Mincho ProN", "Yu Mincho", "YuMincho", "Noto Serif JP", "Times New Roman", serif;
+    --bg: #0b0f17;
+    --bg-soft: #0f141e;
+    --bg-deep: #070a11;
+    --surface: #131a26;
+    --line: #222b3a;
+    --line-soft: #1a2231;
+    --ink: #e9eef8;
+    --ink-soft: #a9b4c7;
+    --ink-mute: #77839a;
+    --brand: #7f9dff;
+    --brand-strong: #a9beff;
+    --brand-soft: rgba(127, 157, 255, .12);
+    --green: #56d3a8;
+    --green-soft: rgba(86, 211, 168, .12);
+    --gold: #e2b96a;
+    --gold-soft: rgba(226, 185, 106, .12);
+    --gold-line: rgba(226, 185, 106, .32);
+    --radius: 14px;
+    --max: 760px;
+    --wide: 1080px;
+    /* 見出し：Zen Kaku Gothic New（ゴシック） */
+    --display: "Zen Kaku Gothic New", "Noto Sans JP", "Hiragino Sans",
+               "Hiragino Kaku Gothic ProN", "Yu Gothic", "YuGothic", "Meiryo",
+               system-ui, -apple-system, sans-serif;
+    /* 本文：Noto Sans JP（ゴシック） */
+    --serif: "Noto Sans JP", "Zen Kaku Gothic New", "Hiragino Sans",
+             "Hiragino Kaku Gothic ProN", "Yu Gothic", "YuGothic", "Meiryo",
+             system-ui, -apple-system, sans-serif;
+    /* ラベル・UI */
+    --sans: "Noto Sans JP", "Hiragino Sans", "Hiragino Kaku Gothic ProN",
+            "Yu Gothic", "YuGothic", "Meiryo", system-ui, -apple-system, sans-serif;
+    /* 数式 */
+    --math: "Cambria Math", "STIX Two Math", "Times New Roman", Georgia, serif;
   }
+  html[data-theme="light"] {
+    --bg: #fbfaf7;
+    --bg-soft: #f3f1ec;
+    --bg-deep: #ffffff;
+    --surface: #ffffff;
+    --line: #e2ded5;
+    --line-soft: #ece8e0;
+    --ink: #1b1f27;
+    --ink-soft: #4a5162;
+    --ink-mute: #848b9c;
+    --brand: #2f5fd0;
+    --brand-strong: #1e4cc0;
+    --brand-soft: rgba(47, 95, 208, .09);
+    --green: #0a8560;
+    --green-soft: rgba(10, 133, 96, .10);
+    --gold: #8c6410;
+    --gold-soft: rgba(140, 100, 16, .10);
+    --gold-line: rgba(180, 130, 30, .34);
+  }
+
   * { box-sizing: border-box; }
-  html { scroll-behavior: smooth; }
+  html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
   body {
     margin: 0;
-    font-family: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP",
-                 "Yu Gothic UI", "Meiryo", system-ui, -apple-system, sans-serif;
-    color: var(--ink);
     background: var(--bg);
-    line-height: 1.8;
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 16px;
+    font-feature-settings: "palt" 1;
+    line-height: 1.9;
     -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    transition: background-color .25s, color .25s;
   }
-  h1, h2, h3 { line-height: 1.45; }
-  h1, h2 { font-family: var(--serif); letter-spacing: .01em; }
-  a { color: var(--brand); text-decoration: none; }
-  a:hover { text-decoration: underline; }
-  :focus-visible { outline: 3px solid #9db8ff; outline-offset: 2px; border-radius: 6px; }
-  .wrap { max-width: var(--max); margin: 0 auto; padding: 0 22px; }
+  :focus-visible { outline: 3px solid var(--brand); outline-offset: 3px; border-radius: 6px; }
+  .wrap { max-width: var(--max); margin: 0 auto; padding: 0 24px; }
+  .wide { max-width: var(--wide); margin: 0 auto; padding: 0 24px; }
   .sr-only {
-    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
-    overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
-  }
-  .num { font-variant-numeric: tabular-nums; }
-
-  /* ---------- 読書プログレス ---------- */
-  .progress-bar {
-    position: fixed; top: 0; left: 0; height: 3px; width: 0;
-    background: linear-gradient(90deg, #2f6bff, #00a37a);
-    z-index: 100; transition: width .1s linear;
+    position: absolute; width: 1px; height: 1px; overflow: hidden;
+    clip: rect(0 0 0 0); white-space: nowrap; border: 0; padding: 0; margin: -1px;
   }
 
-  /* ---------- お知らせバー ---------- */
-  .topbar { background: #17202e; color: #dbe3f0; font-size: 12.5px; }
-  .topbar .inner {
-    max-width: var(--max); margin: 0 auto; padding: 8px 22px;
-    display: flex; gap: 12px; align-items: center; justify-content: center; text-align: center;
-  }
-  .topbar .pill {
-    background: rgba(255,255,255,.14); border-radius: 999px; padding: 2px 10px;
-    font-size: 11px; letter-spacing: .06em; white-space: nowrap;
-  }
-  .topbar a { color: #fff; text-decoration: underline; }
-  @media (max-width: 620px) { .topbar .pill { display: none; } }
+  /* ── お知らせ ── */
+  .notice-bar { background: var(--green-soft); border-bottom: 1px solid var(--line);
+    padding: 10px 0; font-family: var(--serif); font-size: 13.5px; color: var(--ink-soft); }
 
-  /* ---------- ヘッダー ---------- */
-  .site-header {
+  /* ── 読書プログレス ── */
+  .progress { position: fixed; top: 0; left: 0; height: 3px; width: 0; z-index: 100;
+    background: linear-gradient(90deg, var(--green), var(--brand)); transition: width .1s linear; }
+
+  /* ── ヘッダー ── */
+  .site-head {
     position: sticky; top: 0; z-index: 40;
-    background: rgba(255,255,255,.93);
+    background: color-mix(in srgb, var(--bg) 86%, transparent);
     border-bottom: 1px solid var(--line);
-    backdrop-filter: saturate(150%) blur(10px);
+    backdrop-filter: blur(12px) saturate(150%);
   }
-  .site-header .inner {
-    max-width: var(--max); margin: 0 auto; padding: 12px 22px;
-    display: flex; align-items: center; gap: 26px;
-  }
-  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; color: var(--ink); letter-spacing: .01em; }
-  .brand:hover { text-decoration: none; }
-  .brand-mark {
-    width: 34px; height: 34px; border-radius: 10px; flex: none;
-    background: linear-gradient(140deg, #2f6bff, #58c2a2);
-    display: grid; place-items: center; color: #fff; font-size: 15px; font-weight: 700;
-    box-shadow: 0 6px 14px rgba(47,107,255,.28);
-  }
-  .site-nav { display: flex; gap: 20px; font-size: 13.5px; margin-left: auto; }
-  .site-nav a { color: var(--ink-soft); padding: 4px 0; border-bottom: 2px solid transparent; }
-  .site-nav a:hover { color: var(--brand); border-bottom-color: var(--brand); text-decoration: none; }
-  .header-cta { display: flex; align-items: center; gap: 10px; font-size: 13.5px; }
-  .header-cta .login-link { color: var(--ink-soft); }
-  @media (max-width: 1040px) { .site-nav { display: none; } .site-header .inner { gap: 14px; } }
-  @media (max-width: 520px) { .header-cta .login-link { display: none; } }
+  .site-head .bar { display: flex; align-items: center; gap: 18px; padding: 14px 0; }
+  .brand { display: flex; align-items: center; gap: 11px; font-family: var(--display);
+    font-size: 17.5px; font-weight: 700; color: var(--ink); text-decoration: none; letter-spacing: .02em; }
+  .brand .glyph { width: 32px; height: 32px; border-radius: 9px; flex: none; display: grid; place-items: center;
+    background: linear-gradient(145deg, var(--green), var(--brand)); color: #07101a;
+    font-family: var(--math); font-size: 17px; font-weight: 700; }
+  .head-nav { margin-left: auto; display: flex; align-items: center; gap: 20px; font-size: 13px; }
+  .head-nav a { color: var(--ink-soft); text-decoration: none; border-bottom: 1px solid transparent; padding-bottom: 2px; }
+  .head-nav a:hover { color: var(--brand-strong); border-bottom-color: var(--brand); }
+  @media (max-width: 820px) { .head-nav .hide-sm { display: none; } }
+  .theme-btn { display: inline-flex; align-items: center; gap: 7px; padding: 7px 13px; cursor: pointer;
+    background: var(--surface); border: 1px solid var(--line); border-radius: 999px;
+    color: var(--ink-soft); font-family: inherit; font-size: 12.5px; font-weight: 700;
+    transition: border-color .15s, color .15s; }
+  .theme-btn:hover { border-color: var(--brand); color: var(--ink); }
 
-  /* ---------- ボタン ---------- */
-  .btn {
-    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-    padding: 13px 20px; font-size: 14.5px; font-weight: 700; font-family: inherit;
-    border-radius: 11px; border: 1px solid transparent; cursor: pointer;
-    transition: background-color .15s, border-color .15s, box-shadow .15s, transform .06s;
-    text-align: center; letter-spacing: .01em;
-  }
-  .btn:hover { text-decoration: none; }
-  .btn-primary { background: var(--brand); color: #fff; box-shadow: 0 8px 20px rgba(47,107,255,.28); }
-  .btn-primary:hover { background: var(--brand-dark); }
-  .btn-primary:active { transform: translateY(1px); }
-  .btn-ghost { background: #fff; color: var(--ink); border-color: var(--line); }
-  .btn-ghost:hover { background: #f6f8fc; }
-  .btn-outline { background: transparent; color: var(--brand-dark); border-color: #c3d3ff; }
-  .btn-outline:hover { background: var(--brand-soft); }
-  .btn-sm { padding: 9px 16px; font-size: 13px; border-radius: 10px; }
-  .btn-block { width: 100%; }
-  .btn-text {
-    background: none; border: none; padding: 0; font-family: inherit;
-    color: var(--ink-mute); font-size: 12.5px; cursor: pointer; text-decoration: underline;
-  }
-  .btn-text:hover { color: var(--brand); }
-
-  /* ---------- ヒーロー ---------- */
-  .hero-section {
-    position: relative; overflow: hidden; padding: 60px 0 52px;
+  /* ── 記事の見出し ── */
+  .post-head { padding: 62px 0 34px; border-bottom: 1px solid var(--line);
     background:
-      radial-gradient(760px 300px at 88% -10%, rgba(47,107,255,.12), transparent 70%),
-      radial-gradient(600px 280px at 6% 0%, rgba(0,163,122,.10), transparent 70%),
-      linear-gradient(180deg, #ffffff 0%, var(--bg) 100%);
+      radial-gradient(680px 300px at 80% -20%, var(--brand-soft), transparent 70%),
+      radial-gradient(520px 280px at 6% 0%, var(--green-soft), transparent 72%);
   }
-  .hero { display: grid; grid-template-columns: 1.06fr .94fr; gap: 46px; align-items: center; }
-  @media (max-width: 900px) { .hero { grid-template-columns: 1fr; gap: 32px; } .hero-section { padding: 34px 0; } }
-  .eyebrow {
-    display: inline-flex; align-items: center; gap: 8px;
-    background: #fff; border: 1px solid #d8e2ff; color: var(--brand-dark);
-    font-size: 12px; font-weight: 700; border-radius: 999px; padding: 6px 14px; margin-bottom: 18px;
-    box-shadow: var(--shadow-sm);
-  }
-  .eyebrow .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
-  .hero h1 { font-size: clamp(28px, 3.6vw, 40px); margin: 0 0 18px; letter-spacing: .02em; }
-  .lead { margin: 0 0 24px; color: var(--ink-soft); font-size: 15px; max-width: 46ch; }
-  .point-list { list-style: none; margin: 0 0 28px; padding: 0; display: grid; gap: 11px; }
-  .point-list li { display: flex; gap: 10px; font-size: 14px; color: var(--ink-soft); }
-  .point-list .tick {
-    flex: none; width: 20px; height: 20px; border-radius: 50%; background: var(--accent-soft);
-    color: var(--accent); display: grid; place-items: center; font-size: 11px; font-weight: 700;
-    margin-top: 3px;
-  }
-  .hero-actions { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 28px; }
-  .stat-row { display: flex; gap: 34px; flex-wrap: wrap; padding-top: 22px; border-top: 1px solid var(--line); }
-  .stat { font-size: 12.5px; color: var(--ink-soft); }
-  .stat b { display: block; font-size: 25px; color: var(--ink); line-height: 1.35; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .crumb { font-size: 12px; color: var(--ink-mute); letter-spacing: .1em; margin-bottom: 22px; }
+  .crumb a { color: var(--ink-mute); text-decoration: none; }
+  .post-head h1 { font-family: var(--display); font-weight: 900;
+    font-size: clamp(30px, 4.4vw, 45px); line-height: 1.46; letter-spacing: .01em; margin: 0 0 22px;
+    text-wrap: balance; }
+  .post-head h1 .em { color: var(--green); }
+  .post-lede { font-family: var(--serif); font-size: 16px; line-height: 2.05; color: var(--ink-soft);
+    margin: 0 0 26px; max-width: 44em; text-wrap: pretty; }
+  .byline { display: flex; flex-wrap: wrap; gap: 8px 20px; font-size: 12.5px; color: var(--ink-mute);
+    padding-top: 18px; border-top: 1px solid var(--line); }
 
-  /* ---------- ヒーローのカード（学習パネルのイメージ） ---------- */
-  .hero-art { display: grid; gap: 14px; }
-  .panel {
-    background: #fff; border: 1px solid var(--line); border-radius: var(--radius);
-    box-shadow: var(--shadow-lg); padding: 22px;
-  }
-  .panel .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
-  .panel .panel-head h2 { font-family: inherit; font-size: 15px; margin: 0; }
-  .panel .panel-head .badge {
-    font-size: 11.5px; color: var(--accent); background: var(--accent-soft);
-    border-radius: 999px; padding: 3px 10px; font-weight: 700;
-  }
-  .bar-row { margin-bottom: 16px; }
-  .bar-row .bar-label { display: flex; justify-content: space-between; font-size: 12.5px; color: var(--ink-soft); margin-bottom: 6px; }
-  .bar-track { height: 8px; border-radius: 999px; background: var(--line-soft); overflow: hidden; }
-  .bar-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #2f6bff, #58c2a2); }
-  .bar-fill.alt { background: linear-gradient(90deg, #6b4dff, #45a6c9); }
-  .bar-fill.warm { background: linear-gradient(90deg, #f0a04b, #e8724c); }
-  .panel-note { display: flex; gap: 10px; align-items: flex-start; font-size: 12.5px; color: var(--ink-mute); margin: 0; padding-top: 14px; border-top: 1px solid var(--line-soft); }
-  .mini-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-  .mini {
-    background: #fff; border: 1px solid var(--line); border-radius: var(--radius-sm);
-    box-shadow: var(--shadow-sm); padding: 16px;
-  }
-  .mini .k { font-size: 11.5px; color: var(--ink-mute); letter-spacing: .04em; }
-  .mini .v { font-size: 19px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  /* ── 目次 ── */
+  .toc-box { margin: 44px auto 0; padding: 26px 28px; background: var(--surface);
+    border: 1px solid var(--line); border-radius: var(--radius); }
+  .toc-box h2 { font-family: var(--sans); font-size: 12px; letter-spacing: .16em; font-weight: 700;
+    color: var(--ink-mute); margin: 0 0 18px; }
+  .toc-box ol { list-style: none; margin: 0; padding: 0; counter-reset: t;
+    display: grid; grid-template-columns: 1fr 1fr; gap: 9px 30px; }
+  @media (max-width: 700px) { .toc-box ol { grid-template-columns: 1fr; } }
+  .toc-box li { counter-increment: t; font-size: 13.5px; }
+  .toc-box a { display: flex; gap: 11px; align-items: baseline; color: var(--ink-soft); text-decoration: none; }
+  .toc-box a::before { content: counter(t, decimal-leading-zero); flex: none; font-size: 11px;
+    font-variant-numeric: tabular-nums; font-weight: 700; color: var(--brand); }
+  .toc-box a:hover { color: var(--brand-strong); }
 
-  /* ---------- セクション共通 ---------- */
-  .section { padding: 64px 0; }
-  .section + .section { border-top: 1px solid var(--line); }
-  .section--white { background: #fff; }
-  .section--tint { background: linear-gradient(180deg, #f0f4ff 0%, var(--bg) 100%); }
-  .section-head { max-width: 680px; margin-bottom: 30px; }
-  .section-head .kicker {
-    display: block; font-size: 11.5px; font-weight: 700; letter-spacing: .14em;
-    color: var(--brand); margin-bottom: 10px;
-  }
-  .section-head h2 { font-size: clamp(21px, 2.5vw, 27px); margin: 0 0 10px; }
-  .section-head p { margin: 0; color: var(--ink-soft); font-size: 14px; }
-  .section-foot { margin-top: 26px; }
+  /* ── 本文 ── */
+  .post { padding: 12px 0 20px; }
+  .post section { padding: 52px 0; border-bottom: 1px solid var(--line-soft); scroll-margin-top: 78px; }
+  .post section:last-of-type { border-bottom: none; }
+  .ch { display: block; font-family: var(--sans); font-size: 11.5px; letter-spacing: .18em;
+    color: var(--brand); font-weight: 700; margin-bottom: 12px; }
+  .post h2 { font-family: var(--display); font-weight: 700;
+    font-size: clamp(23px, 3vw, 30px); line-height: 1.55; letter-spacing: .01em; margin: 0 0 22px;
+    text-wrap: balance; }
+  .post h3 { font-family: var(--display); font-weight: 700; font-size: 19.5px; line-height: 1.7;
+    margin: 40px 0 14px; letter-spacing: .01em; }
+  .post h4 { font-family: var(--sans); font-size: 15px; margin: 30px 0 10px; color: var(--brand-strong);
+    letter-spacing: .04em; }
+  .post p { font-family: var(--serif); font-size: 16px; line-height: 2.05; color: var(--ink-soft);
+    margin: 0 0 1.35em; text-wrap: pretty; }
+  .post p strong { color: var(--ink); font-weight: 700; }
+  .post p a { color: var(--brand-strong); }
+  .post ul, .post ol { font-family: var(--serif); font-size: 15.5px; line-height: 2; color: var(--ink-soft);
+    padding-left: 1.35em; margin: 0 0 1.4em; }
+  .post li { margin-bottom: 10px; }
+  .post li strong { color: var(--ink); }
+  .post code { font-family: var(--math); font-size: .93em; background: var(--bg-soft);
+    border: 1px solid var(--line-soft); border-radius: 6px; padding: 1px 6px; color: var(--brand-strong); }
+  .lead-in { font-family: var(--serif); font-size: 17px; font-weight: 500; line-height: 2.05; color: var(--ink); }
 
-  /* ---------- ピックアップ（大きく見せる） ---------- */
-  .feature {
-    display: grid; grid-template-columns: 1.05fr .95fr; overflow: hidden;
-    background: #fff; border: 1px solid var(--line); border-radius: var(--radius);
-    box-shadow: var(--shadow);
+  blockquote {
+    margin: 30px 0; padding: 4px 0 4px 24px; border-left: 3px solid var(--brand);
+    font-family: var(--display); font-weight: 500; font-size: 17px; line-height: 2.05; color: var(--ink);
   }
-  @media (max-width: 860px) { .feature { grid-template-columns: 1fr; } }
-  .feature .cover {
-    min-height: 220px; display: grid; place-items: center; color: #fff;
-    background:
-      radial-gradient(320px 200px at 80% 10%, rgba(255,255,255,.35), transparent 65%),
-      linear-gradient(140deg, #1f4fd0, #2f6bff 55%, #58c2a2);
-    letter-spacing: .2em; font-size: 12.5px; font-weight: 700;
-  }
-  .feature .body { padding: 30px 30px 28px; }
-  .feature .kicker { display: flex; gap: 10px; align-items: center; font-size: 12px; color: var(--ink-mute); margin-bottom: 12px; }
-  .feature h2 { font-size: 22px; margin: 0 0 12px; }
-  .feature p { margin: 0 0 20px; font-size: 13.5px; color: var(--ink-soft); }
+  blockquote cite { display: block; margin-top: 10px; font-style: normal; font-size: 12.5px;
+    color: var(--ink-mute); font-family: var(--sans); }
 
-  /* ---------- タグ ---------- */
-  .tag {
-    font-size: 11.5px; color: var(--brand-dark); background: var(--brand-soft);
-    border-radius: 6px; padding: 3px 9px; font-weight: 700; white-space: nowrap;
-  }
-  .tag.green { color: #0b7a58; background: var(--accent-soft); }
-  .tag.gold  { color: #8a6300; background: #fdf3dd; }
+  .callout { margin: 30px 0; padding: 20px 22px; border-radius: var(--radius);
+    background: var(--gold-soft); border: 1px solid var(--gold-line); }
+  .callout .tag { display: block; font-family: var(--sans); font-size: 11.5px; font-weight: 700;
+    letter-spacing: .12em; color: var(--gold); margin-bottom: 8px; }
+  .callout p { font-family: var(--serif); font-size: 15px; line-height: 1.95; margin: 0; color: var(--ink-soft); }
+  .callout p + p { margin-top: 10px; }
 
-  /* ---------- コラム一覧 ---------- */
-  .article-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
-  @media (max-width: 980px) { .article-grid { grid-template-columns: repeat(2, 1fr); } }
-  @media (max-width: 640px) { .article-grid { grid-template-columns: 1fr; } }
-  .article {
-    display: flex; flex-direction: column; gap: 11px;
-    background: #fff; border: 1px solid var(--line); border-radius: var(--radius-sm);
-    padding: 20px; box-shadow: var(--shadow-sm); color: var(--ink);
-    transition: border-color .16s, transform .14s, box-shadow .16s;
-  }
-  .article:hover { border-color: #b9cbff; transform: translateY(-3px); box-shadow: var(--shadow); text-decoration: none; }
-  .article .kicker { display: flex; gap: 10px; align-items: center; font-size: 12px; color: var(--ink-mute); font-variant-numeric: tabular-nums; }
-  .article h3 { font-size: 15px; margin: 0; color: var(--ink); font-weight: 700; }
-  .article p { margin: 0; font-size: 13px; color: var(--ink-soft); }
-  .article .foot {
-    margin-top: auto; font-size: 12px; color: var(--ink-mute);
-    padding-top: 8px; display: flex; align-items: center; gap: 6px;
-  }
+  .tip { margin: 30px 0; padding: 20px 22px; border-radius: var(--radius);
+    background: var(--green-soft); border: 1px solid transparent; }
+  .tip .tag { display: block; font-family: var(--sans); font-size: 11.5px; font-weight: 700;
+    letter-spacing: .12em; color: var(--green); margin-bottom: 8px; }
+  .tip p { font-family: var(--serif); font-size: 15px; line-height: 1.95; margin: 0; color: var(--ink-soft); }
 
-  /* ---------- 学習のヒント ---------- */
-  .tips-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
-  @media (max-width: 820px) { .tips-grid { grid-template-columns: 1fr; } }
-  .tip {
-    display: flex; gap: 16px; background: #fff; border: 1px solid var(--line);
-    border-radius: var(--radius-sm); padding: 22px; box-shadow: var(--shadow-sm);
-    transition: border-color .16s, box-shadow .16s;
-  }
-  .tip:hover { border-color: #cfdcff; box-shadow: var(--shadow); }
-  .tip .no {
-    flex: none; width: 40px; height: 40px; border-radius: 12px;
-    background: linear-gradient(140deg, #eef3ff, #e7f7f1); color: var(--brand-dark);
-    display: grid; place-items: center; font-weight: 700; font-size: 14px; font-variant-numeric: tabular-nums;
-  }
-  .tip h3 { margin: 0 0 6px; font-size: 15px; }
-  .tip p { margin: 0; font-size: 13.5px; color: var(--ink-soft); }
+  /* ── 数式 ── */
+  .eq { font-family: var(--math); font-size: 18px; line-height: 2.2; color: var(--ink);
+    background: var(--bg-soft); border: 1px solid var(--line); border-radius: 12px;
+    padding: 20px 22px; margin: 26px 0; text-align: center; overflow-x: auto; }
+  .eq.left { text-align: left; }
+  .eq .note-line { display: block; font-family: var(--sans); font-size: 12.5px; line-height: 1.85;
+    color: var(--ink-mute); margin-top: 6px; }
+  .frac { display: inline-flex; flex-direction: column; vertical-align: middle; text-align: center;
+    line-height: 1.22; font-size: .93em; margin: 0 .22em; }
+  .frac .nu { border-bottom: 1px solid currentColor; padding: 0 .32em 2px; }
+  .frac .de { padding: 2px .32em 0; }
 
-  /* ---------- 表 ---------- */
-  .table-wrap {
-    overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius-sm);
-    background: #fff; box-shadow: var(--shadow-sm);
-  }
-  table { border-collapse: collapse; width: 100%; min-width: 660px; font-size: 13.5px; }
-  caption { text-align: left; padding: 16px 18px 0; font-size: 12.5px; color: var(--ink-mute); }
+  /* ── 手順リスト ── */
+  .steps { list-style: none; margin: 26px 0; padding: 0; counter-reset: st; }
+  .steps > li { counter-increment: st; position: relative; padding: 0 0 22px 46px; margin: 0; }
+  .steps > li::before { content: counter(st); position: absolute; left: 0; top: 2px;
+    width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center;
+    background: var(--brand-soft); color: var(--brand-strong);
+    font-family: var(--sans); font-size: 12.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .steps > li::after { content: ""; position: absolute; left: 13.5px; top: 34px; bottom: 4px;
+    width: 1px; background: var(--line); }
+  .steps > li:last-child::after { display: none; }
+  .steps .t { font-family: var(--display); font-size: 16px; color: var(--ink); font-weight: 700; display: block; margin-bottom: 2px; }
+  .steps p { font-size: 15px; line-height: 1.95; margin: 0; }
+  .steps .eq { margin: 12px 0 0; text-align: left; padding: 14px 16px; font-size: 16px; }
+
+  /* ── 表 ── */
+  .table-wrap { margin: 28px 0; overflow-x: auto; border: 1px solid var(--line);
+    border-radius: 12px; background: var(--surface); }
+  table { border-collapse: collapse; width: 100%; min-width: 620px; font-size: 14px;
+    font-family: var(--sans); }
   th, td { text-align: left; padding: 15px 18px; border-bottom: 1px solid var(--line-soft); vertical-align: top; }
-  thead th { background: #fbfcfe; font-size: 12px; color: var(--ink-mute); font-weight: 700; letter-spacing: .04em; }
+  thead th { background: var(--bg-soft); font-size: 11.5px; letter-spacing: .06em;
+    color: var(--ink-mute); font-weight: 700; }
   tbody tr:last-child td, tbody tr:last-child th { border-bottom: none; }
-  tbody th { font-weight: 700; color: var(--ink); white-space: nowrap; }
-  tbody tr:hover { background: #fbfcff; }
+  tbody th { color: var(--ink); white-space: nowrap; font-weight: 700; }
+  td { color: var(--ink-soft); }
+  .mono { font-family: var(--math); color: var(--brand-strong); }
 
-  /* ---------- チェックリスト ---------- */
-  .check-panel {
-    background: #fff; border: 1px solid var(--line); border-radius: var(--radius);
-    box-shadow: var(--shadow); padding: 26px;
-  }
-  .check-panel .check-head { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; margin-bottom: 18px; }
-  .check-panel h3 { margin: 0; font-size: 16px; }
-  .check-panel .count { font-size: 12.5px; color: var(--ink-mute); font-variant-numeric: tabular-nums; }
-  .check-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
-  .check-list label {
-    display: flex; gap: 12px; align-items: flex-start; cursor: pointer;
-    padding: 13px 15px; border: 1px solid var(--line-soft); border-radius: 10px;
-    background: #fbfcfe; font-size: 13.5px; color: var(--ink-soft);
-    transition: border-color .15s, background-color .15s;
-  }
-  .check-list label:hover { border-color: #cfdcff; }
-  .check-list input { width: 17px; height: 17px; margin: 3px 0 0; accent-color: var(--brand); flex: none; }
-  .check-list input:checked + span { color: var(--ink-mute); text-decoration: line-through; }
-  .check-note { margin: 16px 0 0; font-size: 12px; color: var(--ink-mute); }
+  /* ── 公式リスト ── */
+  .formula-list { list-style: none; margin: 28px 0; padding: 0; display: grid; gap: 12px; }
+  .formula-list li { display: grid; grid-template-columns: 11em 1fr; gap: 18px; align-items: baseline;
+    padding: 16px 18px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; margin: 0; }
+  @media (max-width: 620px) { .formula-list li { grid-template-columns: 1fr; gap: 6px; } }
+  .formula-list .nm { font-family: var(--sans); font-size: 12.5px; color: var(--ink-mute); }
+  .formula-list .ex { font-family: var(--math); font-size: 16.5px; color: var(--ink); }
 
-  /* ---------- 分野チップ ---------- */
-  .cat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 13px; }
-  @media (max-width: 880px) { .cat-grid { grid-template-columns: repeat(2, 1fr); } }
-  .cat {
-    display: flex; align-items: center; gap: 12px; padding: 15px 17px;
-    background: #fff; border: 1px solid var(--line); border-radius: 12px;
-    color: var(--ink); box-shadow: var(--shadow-sm); transition: border-color .16s, transform .14s;
-  }
-  .cat:hover { border-color: #b9cbff; text-decoration: none; transform: translateY(-2px); }
-  .cat .mark {
-    width: 38px; height: 38px; flex: none; border-radius: 10px; background: var(--brand-soft);
-    color: var(--brand-dark); display: grid; place-items: center; font-weight: 700; font-size: 15px;
-  }
-  .cat .txt { min-width: 0; }
-  .cat .txt b { display: block; font-size: 14px; font-weight: 700; }
-  .cat .txt span { font-size: 12px; color: var(--ink-mute); font-variant-numeric: tabular-nums; }
+  /* ── チェックリスト ── */
+  .check { margin: 30px 0; padding: 26px 24px; background: var(--surface);
+    border: 1px solid var(--line); border-radius: var(--radius); }
+  .check-top { display: flex; align-items: baseline; justify-content: space-between; gap: 14px;
+    padding-bottom: 16px; margin-bottom: 8px; border-bottom: 1px solid var(--line-soft); }
+  .check-top h3 { margin: 0; font-family: var(--display); font-size: 17px; }
+  .check-top .count { font-size: 12.5px; color: var(--ink-mute); font-variant-numeric: tabular-nums; }
+  .check ul { list-style: none; margin: 0; padding: 0; }
+  .check li { margin: 0; }
+  .check label { display: flex; gap: 13px; align-items: flex-start; padding: 13px 2px;
+    border-bottom: 1px solid var(--line-soft); cursor: pointer;
+    font-family: var(--serif); font-size: 15px; color: var(--ink-soft); }
+  .check li:last-child label { border-bottom: none; }
+  .check input { width: 17px; height: 17px; margin: 5px 0 0; flex: none; accent-color: var(--brand); }
+  .check input:checked + span { color: var(--ink-mute); text-decoration: line-through; }
+  .check .fine { margin: 16px 0 0; font-size: 12px; color: var(--ink-mute); font-family: var(--sans); }
 
-  /* ---------- 講座カード ---------- */
-  .course-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
-  @media (max-width: 980px) { .course-grid { grid-template-columns: repeat(2, 1fr); } }
-  @media (max-width: 640px) { .course-grid { grid-template-columns: 1fr; } }
-  .course {
-    display: flex; flex-direction: column; background: #fff; border: 1px solid var(--line);
-    border-radius: var(--radius-sm); overflow: hidden; box-shadow: var(--shadow-sm);
-    transition: border-color .16s, transform .14s, box-shadow .16s;
-  }
-  .course:hover { border-color: #b9cbff; transform: translateY(-3px); box-shadow: var(--shadow); }
-  .course .thumb {
-    height: 116px; display: grid; place-items: center; font-size: 26px; color: #fff;
-    background:
-      radial-gradient(240px 140px at 78% 5%, rgba(255,255,255,.32), transparent 65%),
-      linear-gradient(140deg, #2f6bff, #58c2a2);
-  }
-  .course:nth-child(2n) .thumb { background: radial-gradient(240px 140px at 78% 5%, rgba(255,255,255,.3), transparent 65%), linear-gradient(140deg, #6b4dff, #45a6c9); }
-  .course:nth-child(3n) .thumb { background: radial-gradient(240px 140px at 78% 5%, rgba(255,255,255,.3), transparent 65%), linear-gradient(140deg, #0b7a58, #7ccc58); }
-  .course .body { padding: 17px; display: flex; flex-direction: column; gap: 10px; flex: 1; }
-  .course h3 { font-size: 14.5px; margin: 0; font-weight: 700; }
-  .course .meta { margin-top: auto; display: flex; flex-wrap: wrap; gap: 10px; font-size: 12px; color: var(--ink-mute); font-variant-numeric: tabular-nums; }
-  .course .meta .star { color: var(--gold); font-weight: 700; }
+  /* ── 演習問題 ── */
+  .problem { margin: 26px 0; padding: 22px 24px; background: var(--surface);
+    border: 1px solid var(--line); border-radius: var(--radius); }
+  .problem .no { font-family: var(--sans); font-size: 11.5px; letter-spacing: .14em;
+    color: var(--brand); font-weight: 700; display: block; margin-bottom: 8px; }
+  .problem .q { font-family: var(--serif); font-size: 16px; color: var(--ink); margin: 0 0 8px; }
+  .problem .hintline { font-family: var(--sans); font-size: 12.5px; color: var(--ink-mute); margin: 0 0 14px; }
+  .problem details { border-top: 1px solid var(--line-soft); padding-top: 14px; }
+  .problem summary { cursor: pointer; list-style: none; font-family: var(--sans); font-size: 13px;
+    font-weight: 700; color: var(--brand-strong); display: inline-flex; align-items: center; gap: 8px; }
+  .problem summary::-webkit-details-marker { display: none; }
+  .problem summary::before { content: "＋"; font-weight: 400; }
+  .problem details[open] summary::before { content: "−"; }
+  .problem .ans { margin-top: 16px; }
+  .problem .ans p { font-size: 15px; }
 
-  /* ---------- 道具 ---------- */
-  .tool-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
-  @media (max-width: 900px) { .tool-grid { grid-template-columns: repeat(2, 1fr); } }
-  @media (max-width: 600px) { .tool-grid { grid-template-columns: 1fr; } }
-  .tool { background: #fff; border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 20px; box-shadow: var(--shadow-sm); }
-  .tool h3 { margin: 0 0 6px; font-size: 14.5px; }
-  .tool p { margin: 0; font-size: 13px; color: var(--ink-soft); }
+  /* ── 用語集 ── */
+  .glossary { margin: 28px 0; }
+  .glossary > div { padding: 18px 0; border-bottom: 1px solid var(--line-soft); }
+  .glossary > div:last-child { border-bottom: none; }
+  .glossary dt { font-family: var(--display); font-size: 17px; font-weight: 700; color: var(--ink); margin-bottom: 4px; }
+  .glossary dd { margin: 0; font-family: var(--serif); font-size: 15px; line-height: 1.95; color: var(--ink-soft); }
 
-  /* ---------- 編集部 ---------- */
-  .editor-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
-  @media (max-width: 880px) { .editor-grid { grid-template-columns: 1fr; } }
-  .editor {
-    background: #fff; border: 1px solid var(--line); border-radius: var(--radius-sm);
-    padding: 22px; box-shadow: var(--shadow-sm); text-align: left;
-  }
-  .editor .av {
-    width: 46px; height: 46px; border-radius: 14px; margin-bottom: 14px;
-    background: linear-gradient(140deg, #eef3ff, #e7f7f1); color: var(--brand-dark);
-    display: grid; place-items: center; font-weight: 700; font-size: 15px;
-  }
-  .editor h3 { margin: 0 0 2px; font-size: 15px; }
-  .editor .role { font-size: 12px; color: var(--brand-dark); margin-bottom: 10px; display: block; }
-  .editor p { margin: 0; font-size: 13px; color: var(--ink-soft); }
-
-  /* ---------- 受講者の声 ---------- */
-  .voice-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
-  @media (max-width: 880px) { .voice-grid { grid-template-columns: 1fr; } }
-  .voice {
-    background: #fff; border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 22px;
-    box-shadow: var(--shadow-sm); font-size: 13.5px; color: var(--ink-soft); margin: 0;
-  }
-  .voice .quote { font-family: var(--serif); font-size: 26px; line-height: 1; color: #cfdcff; display: block; margin-bottom: 8px; }
-  .voice p { margin: 0 0 16px; }
-  .voice .who { display: flex; align-items: center; gap: 10px; font-size: 12.5px; color: var(--ink-mute); }
-  .voice .who .av {
-    width: 34px; height: 34px; border-radius: 50%; background: var(--brand-soft);
-    color: var(--brand-dark); display: grid; place-items: center; font-weight: 700; font-size: 11.5px;
-  }
-
-  /* ---------- ニュースレター ---------- */
-  .newsletter {
-    position: relative; overflow: hidden;
-    background:
-      radial-gradient(480px 260px at 88% 0%, rgba(255,255,255,.22), transparent 68%),
-      linear-gradient(140deg, #16307f, #2f6bff 52%, #3fa9c9);
-    color: #fff; border-radius: var(--radius); padding: 36px 32px;
-    display: grid; grid-template-columns: 1.1fr .9fr; gap: 28px; align-items: center;
-    box-shadow: var(--shadow-lg);
-  }
-  @media (max-width: 820px) { .newsletter { grid-template-columns: 1fr; padding: 28px 22px; } }
-  .newsletter h2 { margin: 0 0 10px; font-size: 23px; }
-  .newsletter p { margin: 0; font-size: 13.5px; color: rgba(255,255,255,.88); max-width: 40ch; }
-  .newsletter form { display: flex; gap: 10px; flex-wrap: wrap; }
-  .newsletter input[type="email"] {
-    flex: 1 1 210px; min-width: 0; padding: 13px 15px; font-size: 15px; font-family: inherit;
-    border-radius: 11px; border: 1px solid rgba(255,255,255,.4);
-    background: rgba(255,255,255,.14); color: #fff;
-  }
-  .newsletter input[type="email"]::placeholder { color: rgba(255,255,255,.72); }
-  .newsletter input[type="email"]:focus { background: rgba(255,255,255,.24); outline: 2px solid #fff; outline-offset: 1px; border-color: transparent; }
-  .newsletter .btn-primary { background: #fff; color: var(--brand-dark); box-shadow: none; }
-  .newsletter .btn-primary:hover { background: #eaf0ff; }
-  .newsletter .note { margin-top: 12px; font-size: 12px; color: rgba(255,255,255,.78); }
-  .newsletter .note a { color: #fff; text-decoration: underline; }
-
-  /* ---------- よくある質問 ---------- */
-  .faq { max-width: 800px; }
-  .faq details {
-    background: #fff; border: 1px solid var(--line); border-radius: var(--radius-sm);
-    padding: 0 20px; margin-bottom: 12px; box-shadow: var(--shadow-sm);
-    transition: border-color .15s;
-  }
-  .faq details:hover { border-color: #cfdcff; }
-  .faq summary {
-    cursor: pointer; list-style: none; padding: 18px 0; font-size: 14.5px; font-weight: 700;
-    display: flex; align-items: center; justify-content: space-between; gap: 16px;
-  }
+  /* ── FAQ ── */
+  .faq details { border-bottom: 1px solid var(--line-soft); }
+  .faq summary { cursor: pointer; list-style: none; padding: 20px 0; font-family: var(--display);
+    font-size: 17px; font-weight: 700; color: var(--ink); display: flex; gap: 16px;
+    align-items: center; justify-content: space-between; }
   .faq summary::-webkit-details-marker { display: none; }
-  .faq summary::after { content: "+"; font-size: 21px; color: var(--brand); font-weight: 400; line-height: 1; }
+  .faq summary::after { content: "+"; font-family: var(--sans); font-size: 20px; color: var(--brand);
+    font-weight: 400; line-height: 1; flex: none; }
   .faq details[open] summary::after { content: "−"; }
-  .faq .answer { margin: 0; padding: 0 0 20px; font-size: 13.5px; color: var(--ink-soft); }
+  .faq .ans { padding: 0 0 22px; }
+  .faq .ans p { margin: 0; }
 
-  /* ---------- フッター ---------- */
-  .site-footer { background: #fff; border-top: 1px solid var(--line); padding: 50px 0 30px; margin-top: 8px; }
-  .footer-grid { display: grid; grid-template-columns: 1.5fr 1fr 1fr 1fr; gap: 34px; }
-  @media (max-width: 780px) { .footer-grid { grid-template-columns: 1fr 1fr; gap: 26px; } }
-  .footer-grid h3 { font-size: 12.5px; color: var(--ink-mute); margin: 0 0 14px; font-weight: 700; letter-spacing: .06em; }
-  .footer-grid ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
-  .footer-grid li a { font-size: 13.5px; color: var(--ink-soft); }
-  .footer-grid li a:hover { color: var(--brand); }
-  .footer-about p { margin: 14px 0 0; font-size: 13px; color: var(--ink-mute); max-width: 36ch; }
-  .footer-bottom {
-    margin-top: 38px; padding-top: 20px; border-top: 1px solid var(--line);
-    display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: center;
-    font-size: 12px; color: var(--ink-mute);
-  }
-  .footer-bottom a { color: var(--ink-mute); }
-  .footer-bottom .spacer { flex: 1; }
+  /* ── ニュースレター ── */
+  .newsletter { margin: 20px 0 60px; padding: 34px 30px; border-radius: var(--radius);
+    background: radial-gradient(460px 240px at 88% 0%, var(--brand-soft), transparent 70%), var(--surface);
+    border: 1px solid var(--line); }
+  .newsletter h2 { font-family: var(--display); font-size: 22px; margin: 0 0 10px; }
+  .newsletter p { font-family: var(--serif); font-size: 15px; color: var(--ink-soft); margin: 0 0 20px; }
+  .newsletter form { display: flex; gap: 10px; flex-wrap: wrap; }
+  .newsletter input { flex: 1 1 220px; min-width: 0; padding: 13px 15px; font-family: var(--sans);
+    font-size: 15px; color: var(--ink); background: var(--bg-soft);
+    border: 1px solid var(--line); border-radius: 10px; }
+  .newsletter input:focus { outline: 2px solid var(--brand); outline-offset: 1px; }
+  .btn { padding: 13px 20px; border: 1px solid transparent; border-radius: 10px; cursor: pointer;
+    font-family: var(--sans); font-size: 14.5px; font-weight: 700; background: var(--brand); color: #08101c; }
+  html[data-theme="light"] .btn { color: #fff; }
+  .btn:hover { filter: brightness(1.08); }
 
-  /* ---------- Cookieバナー ---------- */
+  /* ── フッター ── */
+  .site-foot { border-top: 1px solid var(--line); background: var(--bg-deep); padding: 46px 0 30px; }
+  .foot-cols { display: grid; grid-template-columns: 1.6fr 1fr 1fr; gap: 32px; }
+  @media (max-width: 760px) { .foot-cols { grid-template-columns: 1fr 1fr; } }
+  .foot-cols h3 { font-family: var(--sans); font-size: 12px; letter-spacing: .1em;
+    color: var(--ink-mute); margin: 0 0 14px; }
+  .foot-cols ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+  .foot-cols a { font-size: 13.5px; color: var(--ink-soft); text-decoration: none; }
+  .foot-cols a:hover { color: var(--brand-strong); }
+  .foot-about p { font-family: var(--serif); font-size: 13.5px; color: var(--ink-mute); margin: 14px 0 0; max-width: 32em; }
+  .foot-bottom { margin-top: 36px; padding-top: 20px; border-top: 1px solid var(--line);
+    display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px;
+    font-size: 12px; color: var(--ink-mute); }
+  .foot-bottom .sp { flex: 1; }
+  .ghost-btn { background: none; border: none; padding: 0; cursor: pointer;
+    font-family: inherit; font-size: 12px; color: var(--ink-mute); text-decoration: underline dotted; }
+  .ghost-btn:hover { color: var(--ink-soft); }
+
+  /* ── Cookie バナー ── */
+  .cookie-banner { position: fixed; left: 0; right: 0; bottom: 0; z-index: 60;
+    background: var(--surface); border-top: 1px solid var(--line);
+    box-shadow: 0 -14px 36px rgba(0, 0, 0, .3); padding: 18px 0 20px; }
   .cookie-banner[hidden] { display: none; }
-  .cookie-banner {
-    position: fixed; left: 16px; right: 16px; bottom: 16px; z-index: 60;
-    max-width: 800px; margin: 0 auto;
-    background: #fff; border: 1px solid var(--line); border-radius: var(--radius);
-    box-shadow: var(--shadow-lg);
-    padding: 20px 22px; max-height: calc(100vh - 32px); overflow-y: auto;
-  }
-  .cookie-banner h2 { margin: 0 0 8px; font-size: 15px; font-family: inherit; }
-  .cookie-banner p { margin: 0 0 15px; font-size: 12.5px; color: var(--ink-soft); }
-  .cookie-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
-  .cookie-actions .btn { width: auto; padding: 10px 18px; font-size: 13.5px; }
-  .cookie-panel { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--line); }
+  .cookie-inner { display: flex; flex-wrap: wrap; gap: 14px 22px; align-items: center;
+    justify-content: space-between; }
+  .cookie-text { flex: 1 1 380px; margin: 0; font-family: var(--serif); font-size: 13.5px;
+    line-height: 1.9; color: var(--ink-soft); }
+  .cookie-text a { color: var(--brand-strong); }
+  .cookie-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .cookie-btn { padding: 10px 16px; border-radius: 10px; cursor: pointer;
+    font-family: var(--sans); font-size: 13px; font-weight: 700;
+    background: var(--bg-soft); border: 1px solid var(--line); color: var(--ink); }
+  .cookie-btn:hover { border-color: var(--brand); }
+  .cookie-btn.primary { background: var(--brand); border-color: transparent; color: #08101c; }
+  html[data-theme="light"] .cookie-btn.primary { color: #fff; }
+  .cookie-btn.link { background: none; border: none; padding: 10px 4px;
+    color: var(--ink-mute); text-decoration: underline dotted; }
+  .cookie-btn.link:hover { color: var(--ink-soft); }
+  .cookie-panel { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line-soft); }
   .cookie-panel[hidden] { display: none; }
-  .cookie-option { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 13px; font-size: 12.5px; }
-  .cookie-option input { margin-top: 5px; width: 16px; height: 16px; accent-color: var(--brand); }
-  .cookie-option .name { font-weight: 700; }
-  .cookie-option .desc { display: block; color: var(--ink-mute); }
-  .cookie-panel .cookie-actions { margin-top: 18px; }
+  .cookie-opt { display: flex; gap: 14px; align-items: flex-start; padding: 10px 0; }
+  .cookie-opt input { width: 16px; height: 16px; margin: 4px 0 0; flex: none; accent-color: var(--brand); }
+  .cookie-opt input:disabled { opacity: .65; }
+  .cookie-opt strong { display: block; font-family: var(--sans); font-size: 13px;
+    color: var(--ink); margin-bottom: 1px; }
+  .cookie-opt span.d { display: block; font-family: var(--serif); font-size: 13px;
+    line-height: 1.8; color: var(--ink-soft); }
+  .cookie-panel-foot { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center;
+    margin-top: 10px; }
 
-  /* ---------- アクセスキーのモーダル ---------- */
-  .modal-overlay[hidden] { display: none; }
-  .modal-overlay {
-    position: fixed; inset: 0; z-index: 80; background: rgba(15, 22, 38, .58);
-    display: grid; place-items: center; padding: 20px;
-  }
-  .modal {
-    width: 100%; max-width: 390px; background: #fff; border-radius: var(--radius);
-    box-shadow: 0 26px 70px rgba(8, 14, 28, .4); padding: 26px;
-  }
-  .modal h2 { margin: 0 0 8px; font-size: 16px; font-family: inherit; }
-  .modal p { margin: 0 0 18px; font-size: 13px; color: var(--ink-soft); }
-  .modal input[type="password"],
-  .modal input[type="text"] {
-    width: 100%; padding: 13px 15px; font-size: 15px; font-family: inherit;
-    border: 1px solid var(--line); border-radius: 11px; background: #fbfcfe; color: var(--ink);
-  }
-  .modal input:focus { border-color: var(--brand); box-shadow: 0 0 0 3px rgba(47,107,255,.15); background: #fff; outline: none; }
-  .modal .error { margin: 10px 0 0; font-size: 12.5px; color: var(--err-ink); }
-  .modal .error[hidden] { display: none; }
-  .modal .modal-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 20px; }
-  .modal .modal-actions .btn { width: auto; padding: 10px 18px; font-size: 13.5px; }
+  /* ── キーモーダル ── */
+  .backdrop { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center;
+    background: rgba(3, 6, 12, .72); padding: 20px; }
+  .backdrop[hidden] { display: none; }
+  .dialog { width: min(100%, 400px); background: var(--surface); border: 1px solid var(--line);
+    border-radius: var(--radius); padding: 26px; box-shadow: 0 24px 60px rgba(0, 0, 0, .5); }
+  .dialog h2 { font-family: var(--display); font-size: 19px; margin: 0 0 10px; }
+  .dialog p { font-family: var(--serif); font-size: 14px; color: var(--ink-soft); margin: 0 0 18px; }
+  .dialog input { width: 100%; padding: 12px 14px; font-family: var(--sans); font-size: 15px;
+    color: var(--ink); background: var(--bg-soft); border: 1px solid var(--line); border-radius: 10px; }
+  .dialog input:focus { outline: 2px solid var(--brand); outline-offset: 1px; }
+  .dialog .err { margin: 10px 0 0; font-family: var(--sans); font-size: 12.5px; color: #ff8a8a; min-height: 1.2em; }
+  .dialog .row { display: flex; gap: 10px; justify-content: flex-end; margin-top: 18px; }
+  .dialog .row button { padding: 10px 18px; border-radius: 9px; font-family: var(--sans);
+    font-size: 13.5px; font-weight: 700; cursor: pointer; }
+  .dialog .cancel { background: none; border: 1px solid var(--line); color: var(--ink-soft); }
+  .dialog .ok { background: var(--brand); border: 1px solid transparent; color: #08101c; }
+  html[data-theme="light"] .dialog .ok { color: #fff; }
 </style>
 </head>
 <body>
 
-<div class="progress-bar" id="progress" aria-hidden="true"></div>
-
-<div class="topbar">
-  <div class="inner">
-    <span class="pill">お知らせ</span>
-    <span>年末の学習応援キャンペーンを実施中 ― 有料プランが初月あたり半額。12月31日まで。</span>
-  </div>
+<% if (noticeText) { %>
+<div class="notice-bar">
+  <div class="wide"><%= noticeText %></div>
 </div>
+<% } %>
 
-<header class="site-header">
-  <div class="inner">
-    <a class="brand" href="/">
-      <span class="brand-mark" aria-hidden="true">学</span>
-      <span>まなびノート</span>
+<div class="progress" id="progress" aria-hidden="true"></div>
+
+<header class="site-head">
+  <div class="wide bar">
+    <a class="brand" href="#top">
+      <span class="glyph" aria-hidden="true">∑</span>
+      <span>数学の学び方ノート</span>
     </a>
-    <nav class="site-nav" aria-label="メインメニュー">
-      <a href="/courses">講座を探す</a>
-      <a href="/column">学習コラム</a>
-      <a href="/tips">学習のヒント</a>
-      <a href="/plans">学習プラン</a>
-      <a href="/pricing">料金</a>
-      <a href="/help">ヘルプ</a>
+    <nav class="head-nav" aria-label="メインメニュー">
+      <a class="hide-sm" href="#toc">目次</a>
+      <a class="hide-sm" href="#start">はじめに</a>
+      <a class="hide-sm" href="#steps">学習の3段階</a>
+      <a class="hide-sm" href="#plan">学習プラン</a>
+      <a class="hide-sm" href="#practice">演習</a>
+      <button type="button" class="theme-btn" id="theme-btn" aria-pressed="true">
+        <span id="theme-ico" aria-hidden="true">☾</span>
+        <span id="theme-label">ダーク</span>
+      </button>
     </nav>
-    <div class="header-cta">
-      <a class="login-link" href="/login">ログイン</a>
-      <a class="btn btn-primary btn-sm" href="/signup">無料で登録</a>
-    </div>
   </div>
 </header>
 
-<main>
+<main id="top">
 
-  <% if (noticeMessage) { %>
-    <div class="wrap" style="padding-top:18px;">
-      <div style="background:var(--warn-bg);border:1px solid var(--warn-line);color:var(--warn-ink);padding:12px 14px;border-radius:10px;font-size:13.5px;" role="status">
-        <%= noticeMessage %>
+  <div class="post-head">
+    <div class="wrap">
+      <p class="crumb">HOME / 数学の学習法 / 基礎から学び直す</p>
+      <h1>数学を学び直す人のために ―<span class="em">学習の順番</span>と<br>練習の手順を、基礎から。</h1>
+      <p class="post-lede">
+        公式を覚える前に、やるべきことがあります。このノートは、数学の勉強をやり直したい人が、
+        習った順番どおりに学び直せるように、学習の手順と練習の考え方を、取りこぼしなく書き残したものです。
+        ゆっくり読んで、手を動かしながら、自分に合った勉強の型を作ってください。
+      </p>
+      <div class="byline">
+        <span>全 24 章</span>
+        <span>読了時間 約 38 分</span>
+        <span>最終更新 2026年12月</span>
+        <span>対象：中学の数学から学び直したい人</span>
       </div>
     </div>
-  <% } %>
+  </div>
 
-  <!-- ===== ヒーロー ===== -->
-  <section class="hero-section">
+  <div class="wrap">
+    <nav class="toc-box" id="toc" aria-label="目次">
+      <h2>目次</h2>
+      <ol>
+        <li><a href="#start">はじめに ― 数学の勉強をやり直す</a></li>
+        <li><a href="#why-study">数学を学ぶ意味</a></li>
+        <li><a href="#steps">数学ができるようになる3つの段階</a></li>
+        <li><a href="#how-to-plan">学習計画の立て方</a></li>
+        <li><a href="#linear">一次方程式を学ぶ ― 移項の意味</a></li>
+        <li><a href="#fraction">分数を含む方程式の練習</a></li>
+        <li><a href="#simultaneous">連立方程式を練習する</a></li>
+        <li><a href="#quadratic">二次方程式を習う</a></li>
+        <li><a href="#formula">平方完成から解の公式を作る</a></li>
+        <li><a href="#factor">因数分解の練習</a></li>
+        <li><a href="#sqrt">平方根の学習</a></li>
+        <li><a href="#function">関数とグラフの勉強</a></li>
+        <li><a href="#geometry">図形の学習 ― 三平方の定理と相似</a></li>
+        <li><a href="#probability">確率の勉強</a></li>
+        <li><a href="#word">文章題の解き方</a></li>
+        <li><a href="#trouble">つまずきマップ</a></li>
+        <li><a href="#technique">学習テクニック</a></li>
+        <li><a href="#habits">計算ミスを減らす習慣</a></li>
+        <li><a href="#notes">ノートの取り方</a></li>
+        <li><a href="#plan">1週間の学習プラン</a></li>
+        <li><a href="#practice">演習問題で練習する</a></li>
+        <li><a href="#glossary">用語集</a></li>
+        <li><a href="#faq">よくある質問</a></li>
+        <li><a href="#ending">おわりに</a></li>
+      </ol>
+    </nav>
+  </div>
+
+  <article class="post">
     <div class="wrap">
-      <div class="hero">
 
-        <div>
-          <span class="eyebrow"><span class="dot" aria-hidden="true"></span>動画と演習で学べる学習プラットフォーム</span>
-          <h1>学びたいことが、<br>今日の10分から。</h1>
-          <p class="lead">
-            まなびノートは、短い動画講義と手を動かす演習を組み合わせたオンライン学習サービスです。
-            講義は1本5〜15分。自分のペースで進められるので、仕事や学校と両立しながら続けられます。
-          </p>
-          <ul class="point-list">
-            <li><span class="tick" aria-hidden="true">✓</span><span>1本5〜15分の講義で、スキマ時間でも学習を進められます</span></li>
-            <li><span class="tick" aria-hidden="true">✓</span><span>理解度に合わせて出題される演習で、覚えたことをその場で定着</span></li>
-            <li><span class="tick" aria-hidden="true">✓</span><span>学習の記録は自動で保存。前回の続きからすぐ再開できます</span></li>
-            <li><span class="tick" aria-hidden="true">✓</span><span>基本プランは無料。まずは自分のペースで試せます</span></li>
-          </ul>
-          <div class="hero-actions">
-            <a class="btn btn-primary" href="/signup">無料ではじめる</a>
-            <a class="btn btn-outline" href="/column">コラムを読む</a>
-          </div>
-          <div class="stat-row">
-            <div class="stat"><b>1,200+</b>収録講座数</div>
-            <div class="stat"><b>8分野</b>学べる領域</div>
-            <div class="stat"><b>15分</b>1講義の平均時間</div>
-            <div class="stat"><b>120+</b>コラム記事数</div>
-          </div>
+      <!-- 1 -->
+      <section id="start">
+        <span class="ch">第 1 章</span>
+        <h2>はじめに ― 数学の勉強をやり直す</h2>
+        <p class="lead-in">
+          数学が苦手なまま大人になった、という人は少なくありません。
+          テストの点数が伸びなかった、公式が覚えられなかった、授業の途中から分からなくなった。
+          理由はいろいろでも、共通していることが1つあります。
+          それは、<strong>学ぶ順番が飛んでしまった</strong>ということです。
+        </p>
+        <p>
+          数学は、積み上げ型の教科です。一次方程式の移項の意味が分かっていないまま
+          二次方程式を習っても、手順を覚えることはできても、理解することはできません。
+          逆に言えば、どこでつまずいたのかを見つけて、そこまで戻れば、
+          もう一度学び直すことはできるのです。
+        </p>
+        <p>
+          このノートでは、数学を「暗記する教科」ではなく「手順を覚える教科」として扱います。
+          覚えるのは答えではなく、答えにたどり着くまでの道筋です。
+          勉強の順番、練習のやり方、つまずいたときの戻り方。
+          そうした学習の方法を、この先の章で一つずつ確かめていきます。
+        </p>
+        <p>
+          読み終えるころには、何をどう学べばいいのかの見取り図が、
+          頭の中にできているはずです。それだけで、勉強はずいぶん楽になります。
+        </p>
+      </section>
+
+      <!-- 2 -->
+      <section id="why-study">
+        <span class="ch">第 2 章</span>
+        <h2>数学を学ぶ意味</h2>
+        <p>
+          「数学なんて、生活で使わない」と思うかもしれません。
+          たしかに、二次方程式を日常で解く機会はほとんどありません。
+          でも、数学を学ぶことには、計算とは別の意味があります。
+        </p>
+        <p>
+          数学の問題を解くとき、私たちは必ず「順序立てて考える」ことをします。
+          与えられた条件を整理し、何が分かっていて何が分かっていないかを見分け、
+          次にやるべき操作を選ぶ。この一連の流れは、
+          数学の外の場面でもそのまま役に立ちます。
+        </p>
+        <p>
+          もう一つ、数学を学ぶと<strong>「分かった」と「解けた」は違う</strong>という感覚が身につきます。
+          解説を読んで分かったつもりになっても、いざ自分で解くと手が止まる。
+          この体験を何度も繰り返すうちに、人は「理解したかどうか」を自分で確かめるようになります。
+          これは、勉強の仕方そのものを変えてくれる力です。
+        </p>
+        <p>
+          だからこのノートでは、<strong>「学ぶ」と「練習する」を分けて</strong>考えます。
+          学ぶときは、手順を理解することに集中する。練習するときは、何も見ずに再現することに集中する。
+          その2つを混ぜてしまうと、どちらも中途半端になってしまいます。
+        </p>
+      </section>
+
+      <!-- 3 -->
+      <section id="steps">
+        <span class="ch">第 3 章</span>
+        <h2>数学ができるようになる3つの段階</h2>
+        <p>
+          勉強の順番を守るだけで、理解の定着は大きく変わります。
+          どの単元でも共通する、3つの段階を紹介します。
+        </p>
+        <ol class="steps">
+          <li>
+            <span class="t">読む ― 手順を追う</span>
+            <p>解説を読み、1行ごとに「何をしたか」を確認します。分からない行があればそこで止まり、前の行に戻ります。先に進むことより、止まる場所を見つけることのほうが大切です。</p>
+          </li>
+          <li>
+            <span class="t">写す ― 手を動かす</span>
+            <p>読んだ手順を、何も見ずに写します。写せない行があれば、それは「読んだつもり」だった行です。写す作業は記憶ではなく、理解の確認です。</p>
+          </li>
+          <li>
+            <span class="t">解く ― 自力で通す</span>
+            <p>数字を変えた問題を、解説なしで最後まで解きます。途中で止まったら、その段階だけもう一度「読む」に戻ります。</p>
+          </li>
+        </ol>
+        <p>
+          この3段階は、二次方程式でも因数分解でも関数でも変わりません。
+          <strong>「読む」を飛ばして「解く」から始めると、分からない原因が分からなくなります。</strong>
+          勉強が進まないと感じたときは、たいてい、この順番が崩れています。
+        </p>
+        <div class="tip">
+          <span class="tag">学習のヒント</span>
+          <p>1つの章を終えたら、その章の手順を3行で説明してみてください。説明できない部分が、次に復習すべき場所です。</p>
         </div>
+      </section>
 
-        <div class="hero-art">
-          <div class="panel">
-            <div class="panel-head">
-              <h2>今週の学習状況</h2>
-              <span class="badge">順調です</span>
-            </div>
-            <div class="bar-row">
-              <div class="bar-label"><span>プログラミング入門</span><span class="num">72%</span></div>
-              <div class="bar-track"><div class="bar-fill" style="width:72%"></div></div>
-            </div>
-            <div class="bar-row">
-              <div class="bar-label"><span>データ集計の基本</span><span class="num">45%</span></div>
-              <div class="bar-track"><div class="bar-fill alt" style="width:45%"></div></div>
-            </div>
-            <div class="bar-row">
-              <div class="bar-label"><span>ビジネス英会話</span><span class="num">28%</span></div>
-              <div class="bar-track"><div class="bar-fill warm" style="width:28%"></div></div>
-            </div>
-            <p class="panel-note">
-              <span aria-hidden="true">⏱</span>
-              <span>1講義あたりの平均視聴は12分。今日の分を1本見ると、3日連続の記録になります。</span>
-            </p>
-          </div>
-
-          <div class="mini-cards">
-            <div class="mini">
-              <div class="k">連続学習</div>
-              <div class="v num">3日</div>
-            </div>
-            <div class="mini">
-              <div class="k">解いた問題</div>
-              <div class="v num">128問</div>
-            </div>
-          </div>
-        </div>
-
-      </div>
-    </div>
-  </section>
-
-  <!-- ===== ピックアップ記事 ===== -->
-  <section class="section section--white" aria-labelledby="feature-title">
-    <div class="wrap">
-      <div class="section-head">
-        <span class="kicker">EDITOR'S PICK</span>
-        <h2 id="feature-title">いま読んでほしい記事</h2>
-        <p>編集部が今週おすすめする1本です。</p>
-      </div>
-      <article class="feature">
-        <div class="cover" aria-hidden="true">FEATURE</div>
-        <div class="body">
-          <div class="kicker">
-            <span class="tag">学習法</span>
-            <span>2026年12月18日</span>
-            <span>読了目安 6分</span>
-          </div>
-          <h2>続かない人のための「1日10分」設計術</h2>
-          <p>
-            やる気が出てから始めるのをやめると、勉強は続きます。時間のつくり方より先に
-            決めるべき3つのこと――「5分から」「1テーマだけ」「終わりに3行」を整理しました。
-            今日からそのまま真似できる形でまとめています。
-          </p>
-          <a class="btn btn-outline btn-sm" href="/column/1day-10min">記事を読む →</a>
-        </div>
-      </article>
-    </div>
-  </section>
-
-  <!-- ===== 学習コラム ===== -->
-  <section class="section" aria-labelledby="column-title">
-    <div class="wrap">
-      <div class="section-head">
-        <span class="kicker">COLUMN</span>
-        <h2 id="column-title">学習コラム</h2>
-        <p>「どう始めるか」「どう続けるか」について、編集部がまとめた記事です。毎週金曜日に更新しています。</p>
-      </div>
-      <div class="article-grid">
-        <% articles.forEach(function (a) { %>
-          <a class="article" href="/column/<%= a.date.replace(/\./g, '-') %>">
-            <span class="kicker"><span class="tag"><%= a.cat %></span><span class="num"><%= a.date %></span></span>
-            <h3><%= a.title %></h3>
-            <p><%= a.excerpt %></p>
-            <span class="foot">読了目安 <span class="num"><%= a.read %></span> 分</span>
-          </a>
-        <% }); %>
-      </div>
-      <div class="section-foot">
-        <a class="btn btn-outline btn-sm" href="/column">コラムの一覧を見る →</a>
-      </div>
-    </div>
-  </section>
-
-  <!-- ===== 学習のヒント7つ ===== -->
-  <section class="section section--white" aria-labelledby="tips-title">
-    <div class="wrap">
-      <div class="section-head">
-        <span class="kicker">STUDY TIPS</span>
-        <h2 id="tips-title">今日から使える学習のヒント7つ</h2>
-        <p>特別な道具も、まとまった時間も必要ありません。どれも1回10〜20分の学習に取り入れられるものです。</p>
-      </div>
-      <div class="tips-grid">
-        <% tips.forEach(function (t) { %>
-          <article class="tip">
-            <span class="no" aria-hidden="true"><%= t.no %></span>
-            <div>
-              <h3><%= t.title %></h3>
-              <p><%= t.body %></p>
-            </div>
-          </article>
-        <% }); %>
-      </div>
-    </div>
-  </section>
-
-  <!-- ===== 学習手法の比較 ===== -->
-  <section class="section" aria-labelledby="tech-title">
-    <div class="wrap">
-      <div class="section-head">
-        <span class="kicker">METHOD</span>
-        <h2 id="tech-title">目的別・学習手法の早見表</h2>
-        <p>よく紹介される学習法を、向いている場面と目安の時間で整理しました。まずは1つだけ試してみるのがおすすめです。</p>
-      </div>
-      <div class="table-wrap">
-        <table>
-          <caption>※ 時間はあくまで目安です。集中が続く長さに合わせて調整してください。</caption>
-          <thead>
-            <tr>
-              <th scope="col">手法</th>
-              <th scope="col">やること</th>
-              <th scope="col">向いている場面</th>
-              <th scope="col">1回の目安</th>
-            </tr>
-          </thead>
-          <tbody>
-            <% techniques.forEach(function (t) { %>
-              <tr>
-                <th scope="row"><%= t.name %></th>
-                <td><%= t.what %></td>
-                <td><%= t.when %></td>
-                <td style="white-space:nowrap;"><%= t.span %></td>
-              </tr>
-            <% }); %>
-          </tbody>
-        </table>
-      </div>
-    </div>
-  </section>
-
-  <!-- ===== 1週間のモデルプラン + チェックリスト ===== -->
-  <section class="section section--white" aria-labelledby="plan-title">
-    <div class="wrap">
-      <div class="section-head">
-        <span class="kicker">PLAN</span>
-        <h2 id="plan-title">1週間のモデルプラン</h2>
-        <p>平日は20分、土曜だけ少し長めに。日曜は休む前提で組み立てると、息切れしにくくなります。</p>
-      </div>
-
-      <div class="table-wrap" style="margin-bottom:22px;">
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">曜日</th>
-              <th scope="col">時間</th>
-              <th scope="col">内容の例</th>
-            </tr>
-          </thead>
-          <tbody>
-            <% planner.forEach(function (p) { %>
-              <tr>
-                <th scope="row"><%= p.day %>曜日</th>
-                <td style="white-space:nowrap;"><span class="num"><%= p.time %></span></td>
-                <td><%= p.plan %></td>
-              </tr>
-            <% }); %>
-          </tbody>
-        </table>
-      </div>
-
-      <div class="check-panel">
-        <div class="check-head">
-          <h3>今日の学習チェック</h3>
-          <span class="count" id="check-count">0 / 6 完了</span>
-        </div>
-        <ul class="check-list" id="check-list">
-          <% checklist.forEach(function (c) { %>
-            <li>
-              <label for="chk-<%= c.id %>">
-                <input type="checkbox" id="chk-<%= c.id %>" data-check="<%= c.id %>">
-                <span><%= c.label %></span>
-              </label>
-            </li>
-          <% }); %>
+      <!-- 4 -->
+      <section id="how-to-plan">
+        <span class="ch">第 4 章</span>
+        <h2>学習計画の立て方</h2>
+        <p>
+          勉強を続けるうえで、計画は大事です。
+          けれど計画を作るときに一番大切なのは、<strong>「続けられる量」で作ること</strong>です。
+          気合を入れて1日2時間と決めると、3日目に挫けて、かえって勉強から遠ざかります。
+        </p>
+        <p>
+          おすすめは、平日は20分、休日は45分。
+          20分は長くないようですが、1か月続けると約10時間になります。
+          毎日ちょっとずつ学ぶほうが、休日にまとめて勉強するより、記憶に定着します。
+          これを<strong>分散学習</strong>と呼びます。
+        </p>
+        <h3>計画を立てるときの3つの約束</h3>
+        <ul>
+          <li><strong>量より時間を決める：</strong>「1章やる」ではなく「20分やる」と決める。終わらなくてもいい、という気持ちが続けるコツです。</li>
+          <li><strong>休む日を先に決める：</strong>休む日を決めておくと、サボった罪悪感が減り、無理な詰め込みを防げます。</li>
+          <li><strong>復習の日を作る：</strong>新しいことを学ぶ日と、前に習ったことを練習する日を分けておくと、定着がよくなります。</li>
         </ul>
-        <p class="check-note">チェックした内容はこの端末にのみ保存されます。送信はされません。</p>
-      </div>
-    </div>
-  </section>
-
-  <!-- ===== 分野から探す ===== -->
-  <section class="section" aria-labelledby="cat-title">
-    <div class="wrap">
-      <div class="section-head">
-        <span class="kicker">CATEGORY</span>
-        <h2 id="cat-title">分野から探す</h2>
-        <p>8つの分野に、入門から実践までの講座をそろえています。気になる分野を選んでください。</p>
-      </div>
-      <div class="cat-grid">
-        <% categories.forEach(function (c) { %>
-          <a class="cat" href="/courses?category=<%= encodeURIComponent(c.name) %>">
-            <span class="mark" aria-hidden="true"><%= c.mark %></span>
-            <span class="txt"><b><%= c.name %></b><span class="num"><%= c.count %>講座</span></span>
-          </a>
-        <% }); %>
-      </div>
-    </div>
-  </section>
-
-  <!-- ===== 人気の講座 ===== -->
-  <section class="section section--white" aria-labelledby="course-title">
-    <div class="wrap">
-      <div class="section-head">
-        <span class="kicker">POPULAR COURSES</span>
-        <h2 id="course-title">いま人気の講座</h2>
-        <p>受講者の多い講座の一部を紹介します。ログインすると、続きから受講できます。</p>
-      </div>
-      <div class="course-grid">
-        <% courses.forEach(function (c) { %>
-          <article class="course">
-            <div class="thumb" aria-hidden="true">▶</div>
-            <div class="body">
-              <span class="tag"><%= c.cat %></span>
-              <h3><%= c.title %></h3>
-              <div class="meta">
-                <span>全<%= c.lesson %>講義</span>
-                <span>約<%= c.min %>分</span>
-                <span><%= c.level %></span>
-                <span class="star">★ <%= c.rating %></span>
-              </div>
-            </div>
-          </article>
-        <% }); %>
-      </div>
-      <div class="section-foot">
-        <a class="btn btn-outline btn-sm" href="/courses">講座をすべて見る →</a>
-      </div>
-    </div>
-  </section>
-
-  <!-- ===== 学習に役立つ道具 ===== -->
-  <section class="section" aria-labelledby="tools-title">
-    <div class="wrap">
-      <div class="section-head">
-        <span class="kicker">TOOLS</span>
-        <h2 id="tools-title">学習に役立つ道具と使い方</h2>
-        <p>高いものをそろえる必要はありません。家にあるもので足りるものばかりです。</p>
-      </div>
-      <div class="tool-grid">
-        <% tools.forEach(function (t) { %>
-          <article class="tool">
-            <h3><%= t.name %></h3>
-            <p><%= t.desc %></p>
-          </article>
-        <% }); %>
-      </div>
-    </div>
-  </section>
-
-  <!-- ===== 選ばれる理由 ===== -->
-  <section class="section section--white" aria-labelledby="why-title">
-    <div class="wrap">
-      <div class="section-head">
-        <span class="kicker">WHY</span>
-        <h2 id="why-title">まなびノートが続けやすい理由</h2>
-        <p>「時間がなくて途中でやめてしまう」を減らすために、講座の構成と学習の導線を工夫しています。</p>
-      </div>
-      <div class="course-grid">
-        <article class="course">
-          <div class="body">
-            <span class="tag green">短い講義</span>
-            <h3>1本5〜15分で区切られている</h3>
-            <p class="lead" style="margin:0;font-size:13.5px;">
-              1本ごとに「今日やること」が完結するので、通勤や休憩時間でも学習を進められます。
-              中断しても、次に開いたときに続きから再開できます。
-            </p>
-          </div>
-        </article>
-        <article class="course">
-          <div class="body">
-            <span class="tag green">演習つき</span>
-            <h3>見るだけで終わらせない</h3>
-            <p class="lead" style="margin:0;font-size:13.5px;">
-              講義のあとには確認問題があります。正誤に応じてヒントが変わるので、
-              わからないところをそのままにせず次へ進めます。
-            </p>
-          </div>
-        </article>
-        <article class="course">
-          <div class="body">
-            <span class="tag green">学習の記録</span>
-            <h3>進捗がひと目でわかる</h3>
-            <p class="lead" style="margin:0;font-size:13.5px;">
-              どの講義をどこまで見たか、演習を何問解いたかが自動で記録されます。
-              学習の振り返りに使えるレポートも用意しています。
-            </p>
-          </div>
-        </article>
-      </div>
-    </div>
-  </section>
-
-  <!-- ===== 編集部 ===== -->
-  <section class="section" aria-labelledby="editor-title">
-    <div class="wrap">
-      <div class="section-head">
-        <span class="kicker">EDITORIAL</span>
-        <h2 id="editor-title">記事と講座をつくっている人</h2>
-        <p>コラムの執筆から講座の構成まで、少人数の編集部で担当しています。</p>
-      </div>
-      <div class="editor-grid">
-        <% editors.forEach(function (e) { %>
-          <article class="editor">
-            <div class="av" aria-hidden="true"><%= e.initial %></div>
-            <h3><%= e.name %></h3>
-            <span class="role"><%= e.role %></span>
-            <p><%= e.note %></p>
-          </article>
-        <% }); %>
-      </div>
-    </div>
-  </section>
-
-  <!-- ===== 受講者の声 ===== -->
-  <section class="section section--white" aria-labelledby="voice-title">
-    <div class="wrap">
-      <div class="section-head">
-        <span class="kicker">VOICES</span>
-        <h2 id="voice-title">受講者の声</h2>
-        <p>実際に利用している方から届いた声の一部です（個人の感想であり、成果を保証するものではありません）。</p>
-      </div>
-      <div class="voice-grid">
-        <% voices.forEach(function (v) { %>
-          <figure class="voice">
-            <span class="quote" aria-hidden="true">“</span>
-            <p><%= v.text %></p>
-            <figcaption class="who">
-              <span class="av" aria-hidden="true"><%= v.name %></span>
-              <span><%= v.name %> ・ <%= v.job %></span>
-            </figcaption>
-          </figure>
-        <% }); %>
-      </div>
-    </div>
-  </section>
-
-  <!-- ===== ニュースレター ===== -->
-  <section class="section" aria-labelledby="nl-title">
-    <div class="wrap">
-      <div class="newsletter">
-        <div>
-          <h2 id="nl-title">週1回、学習のヒントをメールで。</h2>
-          <p>その週のコラムと、1週間の学習プランのテンプレートをお届けします。いつでも配信停止できます。</p>
+        <div class="callout">
+          <span class="tag">注意</span>
+          <p>計画を立てるのは半分、勉強するのは残り半分です。計画を作ること自体が目的にならないように気をつけましょう。</p>
         </div>
-        <div>
-          <form action="/newsletter" method="post">
-            <label class="sr-only" for="nl-email">メールアドレス</label>
-            <input id="nl-email" name="email" type="email" required placeholder="you@example.com" autocomplete="email">
-            <button class="btn btn-primary" type="submit">登録する</button>
-          </form>
-          <p class="note">登録により <a href="/privacy">プライバシーポリシー</a> に同意したものとみなされます。</p>
-        </div>
-      </div>
-    </div>
-  </section>
+      </section>
 
-  <!-- ===== よくある質問 ===== -->
-  <section class="section section--white" aria-labelledby="faq-title">
-    <div class="wrap">
-      <div class="section-head">
-        <span class="kicker">FAQ</span>
-        <h2 id="faq-title">よくある質問</h2>
-        <p>そのほかのご不明な点は <a href="/help">ヘルプセンター</a> をご覧いただくか、お問い合わせください。</p>
-      </div>
-      <div class="faq">
-        <% faqs.forEach(function (f) { %>
+      <!-- 5 -->
+      <section id="linear">
+        <span class="ch">第 5 章</span>
+        <h2>一次方程式を学ぶ ― 移項の意味</h2>
+        <p>
+          中学の数学から学び直すなら、<strong>一次方程式</strong>から始めるのがよいと思います。
+          数学の勉強のほとんどは、この単元の繰り返しだからです。
+        </p>
+        <p>
+          <code>x + 3 = 7</code> を解くとき、左辺の <code>+3</code> を右辺へ持っていき
+          <code>x = 7 − 3</code> とします。これが<strong>移項</strong>です。
+          大事なのは、移項は「符号が変わる」ことと、
+          その正体が<strong>「両辺から同じ数を引く」操作</strong>だということです。
+        </p>
+        <div class="eq">
+          x + 3 = 7<br>
+          x + 3 − 3 = 7 − 3<br>
+          x = 4
+          <span class="note-line">両辺から3を引く。結果だけを書くと「+3 が −3 になって右辺へ移る」。</span>
+        </div>
+        <p>
+          移項を「数字を移動させる魔法」と覚えると、符号を落としやすくなります。
+          「両辺に同じことをしている」という姿を一度でいいので確認しておくと、符号ミスがぐっと減ります。
+        </p>
+        <h3>係数を割る</h3>
+        <p>
+          <code>3x = 12</code> のような式は、両辺を <code>3</code> で割ります。
+          文字にかかっている数のことを<strong>係数</strong>といいます。
+          方程式は「x だけを残す」のが目的なので、最後は必ず係数で割ることになります。
+        </p>
+        <ol class="steps">
+          <li>
+            <span class="t">例題：2x − 5 = 9 を解く</span>
+            <p>まず −5 を右辺へ移項します。</p>
+            <div class="eq left">2x = 9 + 5</div>
+          </li>
+          <li>
+            <span class="t">右辺を計算する</span>
+            <div class="eq left">2x = 14</div>
+          </li>
+          <li>
+            <span class="t">両辺を係数 2 で割る</span>
+            <div class="eq left">x = 7</div>
+          </li>
+        </ol>
+        <p>
+          求めた答えは、必ず元の式に代入して確かめます。
+          <code>2×7 − 5 = 14 − 5 = 9</code> となり、元の式と一致しました。
+          この10秒の検算が、計算ミスをかなり防いでくれます。
+        </p>
+      </section>
+
+      <!-- 6 -->
+      <section id="fraction">
+        <span class="ch">第 6 章</span>
+        <h2>分数を含む方程式の練習</h2>
+        <p>
+          一次方程式に慣れてきたら、次は分数です。
+          分数が出てきたら、<strong>分母を払う</strong>のが定石です。
+          両辺に分母の最小公倍数を掛けると、分数が消えて整数の式になります。
+        </p>
+        <div class="eq">
+          <span class="frac"><span class="nu">x</span><span class="de">2</span></span> + <span class="frac"><span class="nu">x</span><span class="de">3</span></span> = 5
+          <span class="note-line">両辺に6を掛ける → 3x + 2x = 30 → 5x = 30 → x = 6</span>
+        </div>
+        <p>
+          分母を払うとき、<strong>右辺の定数にも掛ける</strong>のを忘れないでください。
+          左辺の分数だけを消して右辺を掛け忘れるのが、典型的なミスです。
+          これを防ぐには、式全体をかっこでくくってから掛ける、と決めておくとよいでしょう。
+        </p>
+        <h3>分数の練習問題</h3>
+        <p>
+          <code>x/3 + (x + 1)/2 = 4</code> を解いてみましょう。
+          分母は 3 と 2 なので、最小公倍数の 6 を両辺に掛けます。
+        </p>
+        <div class="eq left">
+          2x + 3(x + 1) = 24<br>
+          2x + 3x + 3 = 24<br>
+          5x = 21
+          <span class="note-line">x = 21/5。分数の答えになっても、そのままにしておいてかまいません。</span>
+        </div>
+        <p>
+          「答えが分数になったから間違いだ」と思い込む人がいますが、
+          数学では分数の答えも正しい答えです。<strong>答えの形のきれいさで正しさを判断しない</strong>
+          ようにしましょう。大切なのは、手順を正しく踏むことです。
+        </p>
+      </section>
+
+      <!-- 7 -->
+      <section id="simultaneous">
+        <span class="ch">第 7 章</span>
+        <h2>連立方程式を練習する</h2>
+        <p>
+          連立方程式は、2つの式を同時に満たす値を探す問題です。
+          解き方は<strong>加減法</strong>と<strong>代入法</strong>の2つがありますが、
+          どちらも目的は同じで、<strong>文字を1つ消す</strong>ことです。
+        </p>
+        <h3>加減法 ― 式を足すか引いて文字を消す</h3>
+        <p>
+          2つの式の係数が同じ（または符号が逆）なら、足すか引くだけで文字が消えます。
+        </p>
+        <div class="eq">
+          x + y = 5<br>
+          x − y = 1
+          <span class="note-line">2式を足す → 2x = 6 → x = 3。元の式に代入して y = 2。</span>
+        </div>
+        <p>
+          係数がそろっていないときは、片方の式を何倍かして係数をそろえます。
+          次の例題では、y の係数をそろえるために、1つ目の式を3倍します。
+        </p>
+        <ol class="steps">
+          <li>
+            <span class="t">例題：2x + y = 7、x + 3y = 6 を解く</span>
+            <p>1つ目の式を3倍して、y の係数をそろえます。</p>
+            <div class="eq left">6x + 3y = 21</div>
+          </li>
+          <li>
+            <span class="t">2つ目の式から引く</span>
+            <p>y が消えます。</p>
+            <div class="eq left">(6x + 3y) − (x + 3y) = 21 − 6 → 5x = 15</div>
+          </li>
+          <li>
+            <span class="t">x を求めて、元の式に代入する</span>
+            <div class="eq left">x = 3 → 2(3) + y = 7 → y = 1</div>
+          </li>
+        </ol>
+        <h3>代入法 ― 片方の式を代入する</h3>
+        <p>
+          <code>y = 2x + 1</code> のように、すでに <code>y =</code> の形になっている式があれば、
+          もう片方の式の <code>y</code> にそのまま代入して、1つの文字に減らせます。
+        </p>
+        <div class="eq">
+          y = 2x + 1<br>
+          3x + y = 11
+          <span class="note-line">3x + (2x + 1) = 11 → 5x = 10 → x = 2 → y = 5</span>
+        </div>
+        <div class="tip">
+          <span class="tag">使い分けの目安</span>
+          <p>係数がそろいやすいなら加減法、<code>y =</code> の形がすでにあるなら代入法。迷ったら、計算の少ないほうを選ぶとミスが減ります。</p>
+        </div>
+      </section>
+
+      <!-- 8 -->
+      <section id="quadratic">
+        <span class="ch">第 8 章</span>
+        <h2>二次方程式を習う</h2>
+        <p>
+          一次方程式の練習が終わったら、いよいよ二次方程式です。
+          ただし、いきなり解の公式を暗記するのは避けてください。
+          まずは<strong>3つの解き方</strong>を、順番に身につけます。
+        </p>
+        <h3>その1 ― 因数分解する</h3>
+        <p>
+          積が0になる形 <code>(x − a)(x − b) = 0</code> にできれば、<code>x = a</code> か <code>x = b</code> です。
+          これが一番速い方法です。
+        </p>
+        <div class="eq left">
+          x² − 5x + 6 = 0<br>
+          (x − 2)(x − 3) = 0<br>
+          x = 2 または x = 3
+          <span class="note-line">足して −5、掛けて 6 になる2数（−2 と −3）を探す。</span>
+        </div>
+        <h3>その2 ― 平方根を使う</h3>
+        <p>
+          <code>x² = 16</code> のような形は、そのまま平方根をとって <code>x = ±4</code> とします。
+          <code>±</code> を忘れないでください。2乗して16になる数は、4 と −4 の2つです。
+        </p>
+        <div class="eq left">
+          x² = 16<br>
+          x = ±4
+        </div>
+        <h3>その3 ― 解の公式を使う</h3>
+        <p>
+          <code>x² + 3x − 1 = 0</code> は因数分解が整数の範囲でできません。
+          このようなときに公式を使います。a=1, b=3, c=−1 を代入します。
+        </p>
+        <div class="eq">
+          x = <span class="frac"><span class="nu">−3 ± √(3² − 4·1·(−1))</span><span class="de">2·1</span></span>
+          = <span class="frac"><span class="nu">−3 ± √13</span><span class="de">2</span></span>
+          <span class="note-line">判別式 3² − 4·1·(−1) = 13 &gt; 0 なので、解は2個。</span>
+        </div>
+        <div class="callout">
+          <span class="tag">順番の鉄則</span>
+          <p>因数分解を先に試し、だめなら平方根、それでもだめなら公式。最初から公式を使うと、計算量が増えてミスが増えます。</p>
+        </div>
+      </section>
+
+      <!-- 9 -->
+      <section id="formula">
+        <span class="ch">第 9 章</span>
+        <h2>平方完成から解の公式を作る</h2>
+        <p>
+          解の公式は、覚えるものではありません。<strong>作り直せるもの</strong>です。
+          一度自分で追っておくと、忘れても立て直せるようになります。
+          出発点は <code>ax² + bx + c = 0</code> です。
+        </p>
+        <ol class="steps">
+          <li>
+            <span class="t">両辺を a で割る（a ≠ 0）</span>
+            <div class="eq left">x² + <span class="frac"><span class="nu">b</span><span class="de">a</span></span>x + <span class="frac"><span class="nu">c</span><span class="de">a</span></span> = 0</div>
+          </li>
+          <li>
+            <span class="t">定数項を右辺へ移項する</span>
+            <div class="eq left">x² + <span class="frac"><span class="nu">b</span><span class="de">a</span></span>x = −<span class="frac"><span class="nu">c</span><span class="de">a</span></span></div>
+          </li>
+          <li>
+            <span class="t">両辺に (b/2a)² を足して、左辺を2乗の形にする</span>
+            <div class="eq left">( x + <span class="frac"><span class="nu">b</span><span class="de">2a</span></span> )² = <span class="frac"><span class="nu">b² − 4ac</span><span class="de">4a²</span></span></div>
+          </li>
+          <li>
+            <span class="t">両辺の平方根をとる（右辺は ± がつく）</span>
+            <div class="eq left">x + <span class="frac"><span class="nu">b</span><span class="de">2a</span></span> = ± <span class="frac"><span class="nu">√(b² − 4ac)</span><span class="de">2a</span></span></div>
+          </li>
+          <li>
+            <span class="t">b/2a を右辺へ移項して完成</span>
+            <div class="eq left">x = <span class="frac"><span class="nu">−b ± √(b² − 4ac)</span><span class="de">2a</span></span></div>
+          </li>
+        </ol>
+        <p>
+          この5行の変形をまとめたものが、解の公式です。
+          第3の手順で使った変形を<strong>平方完成</strong>と呼びます。
+          平方完成は、関数のグラフの頂点を求めるときにも使います。
+          <strong>単元をまたいで同じ手順が使える</strong>のが、数学のおもしろさです。
+        </p>
+        <h3>判別式 b² − 4ac の意味</h3>
+        <p>
+          ルートの中身の符号によって、x の個数が変わります。これを<strong>判別式</strong>と呼びます。
+        </p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th scope="col">b² − 4ac の符号</th><th scope="col">x の個数</th><th scope="col">グラフとの関係</th></tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row"><span class="mono">b² − 4ac &gt; 0</span></th><td>2個</td><td>x 軸と2点で交わる</td></tr>
+              <tr><th scope="row"><span class="mono">b² − 4ac = 0</span></th><td>1個（重解）</td><td>x 軸に接する</td></tr>
+              <tr><th scope="row"><span class="mono">b² − 4ac &lt; 0</span></th><td>なし（実数の範囲）</td><td>x 軸と交わらない</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>
+          公式の形を眺めるだけでも、こうした情報が読み取れます。
+          これは暗記では得られない、<strong>手順を追った人だけが持てる理解</strong>です。
+        </p>
+      </section>
+
+      <!-- 10 -->
+      <section id="factor">
+        <span class="ch">第 10 章</span>
+        <h2>因数分解の練習</h2>
+        <p>
+          因数分解が速くなると、二次方程式の勉強が一気に楽になります。
+          最低限これだけは押さえておきたい4つの式を挙げます。
+          左辺と右辺を行き来できることが大切です。
+        </p>
+        <ul class="formula-list">
+          <li><span class="nm">2乗の展開</span><span class="ex">(a + b)² = a² + 2ab + b²</span></li>
+          <li><span class="nm">2乗の展開（引き算）</span><span class="ex">(a − b)² = a² − 2ab + b²</span></li>
+          <li><span class="nm">和と差の積</span><span class="ex">(a + b)(a − b) = a² − b²</span></li>
+          <li><span class="nm">たすきがけの基本</span><span class="ex">(x + a)(x + b) = x² + (a + b)x + ab</span></li>
+        </ul>
+        <h4>因数分解の手順</h4>
+        <ol class="steps">
+          <li>
+            <span class="t">まず共通因数がないか確認する</span>
+            <div class="eq left">2x² + 4x = 2x(x + 2)</div>
+          </li>
+          <li>
+            <span class="t">残りの項の数で公式を選ぶ</span>
+            <p>2項なら a²−b²、3項なら和と積です。</p>
+            <div class="eq left">x² − 9 = (x + 3)(x − 3)</div>
+          </li>
+          <li>
+            <span class="t">暗算で思いつかなければ、最後の数の約数を順に試す</span>
+            <div class="eq left">x² + 5x + 6 = (x + 2)(x + 3)</div>
+          </li>
+        </ol>
+        <p>
+          <strong>「探す」ではなく「順に試す」に切り替えると、速く正確になります。</strong>
+          6 の約数は 1, 2, 3, 6 の4つだけ。順に確認すれば、必ず見つかります。
+          練習すれば、だんだん試す回数が減っていきます。
+        </p>
+      </section>
+
+      <!-- 11 -->
+      <section id="sqrt">
+        <span class="ch">第 11 章</span>
+        <h2>平方根の学習</h2>
+        <p>
+          「2乗すると a になる数」が平方根です。
+          ここで気をつけたいのは、<strong>√9 = 3 だが、x² = 9 の解は ±3</strong> という違いです。
+          記号 √ は正の平方根だけを表しますが、方程式の解には負も含まれます。
+        </p>
+        <div class="eq">
+          √9 = 3　　ただし x² = 9 の解は x = ±3
+          <span class="note-line">記号 √ は「正の平方根」を表す。方程式の解は両方考える。</span>
+        </div>
+        <h3>ルートの計算の基本</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th scope="col">操作</th><th scope="col">式</th><th scope="col">注意点</th></tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row">掛け算</th><td><span class="mono">√a × √b = √(ab)</span></td><td>そのまま1つにまとめられる</td></tr>
+              <tr><th scope="row">足し算</th><td><span class="mono">√a + √b ≠ √(a+b)</span></td><td>まとめられない。√2+√3 はそのまま</td></tr>
+              <tr><th scope="row">分母の有理化</th><td><span class="mono">1/√2 = √2/2</span></td><td>分母と分子に同じ数を掛ける</td></tr>
+              <tr><th scope="row">約分</th><td><span class="mono">√12 = 2√3</span></td><td>中の数を掛け算に分解して外に出す</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>
+          とくに<strong>足し算はまとめられない</strong>のが重要な点です。
+          <code>√4 + √9 = 2 + 3 = 5</code> ですが、<code>√(4+9) = √13</code> とは違います。
+          数値が違うことは、小数に直して確かめられます。
+          こうして<strong>具体的な数字で確かめる習慣</strong>が、数学の勉強では大きな味方になります。
+        </p>
+      </section>
+
+      <!-- 12 -->
+      <section id="function">
+        <span class="ch">第 12 章</span>
+        <h2>関数とグラフの勉強</h2>
+        <p>
+          グラフは「式を絵にしたもの」ではなく、
+          <strong>「式が表す関係を目で見るための道具」</strong>です。
+          関数の勉強では、式とグラフを両方書いて確かめます。
+        </p>
+        <h3>一次関数 y = ax + b</h3>
+        <p>
+          一次関数は、x を1増やすと y が一定の量だけ増える関係です。
+          この「増える量」が<strong>傾き a</strong>、「x = 0 のときの y」が<strong>切片 b</strong>です。
+        </p>
+        <div class="eq">
+          y = ax + b
+          <span class="note-line">a：傾き（x が1増えると y が a 増える）／b：切片（y 軸との交点）</span>
+        </div>
+        <p>
+          たとえば <code>y = 2x + 1</code> は、x が1増えるごとに y が2ずつ増えます。
+          x = 0 のとき y = 1 なので、グラフは (0, 1) を通ります。
+          この2つが分かれば、グラフは直線として描けます。
+        </p>
+        <h3>変化の割合を求める</h3>
+        <p>2点が分かっているときの傾きは、次の式で求められます。</p>
+        <div class="eq">
+          a = <span class="frac"><span class="nu">y の増加量</span><span class="de">x の増加量</span></span>
+          <span class="note-line">2点 (x₁, y₁), (x₂, y₂) を通る直線の傾き</span>
+        </div>
+        <p>
+          傾きが正なら右上がり、負なら右下がり、0なら水平です。
+          <strong>グラフの形と a の符号は必ず対応します。</strong>
+          式を見た瞬間にグラフの向きを思い浮かべられるようにしておくと、
+          問題を解くときに検算が効きます。
+        </p>
+        <h3>二次関数のグラフ</h3>
+        <p>
+          <code>y = ax²</code> のグラフは放物線と呼ばれます。
+          a が正なら下に凸、負なら上に凸です。
+          a の絶対値が大きいほど、グラフの開きは狭くなります。
+          頂点は、平方完成によって求められます。
+        </p>
+        <div class="eq">
+          y = a(x − p)² + q
+          <span class="note-line">頂点は (p, q)。この形に直せば、グラフの形がはっきり分かります。</span>
+        </div>
+        <p>
+          第9章でやった平方完成が、ここでも出てきました。
+          同じ手順が単元をまたいで使える。これが数学の学び方のおもしろいところです。
+        </p>
+      </section>
+
+      <!-- 13 -->
+      <section id="geometry">
+        <span class="ch">第 13 章</span>
+        <h2>図形の学習 ― 三平方の定理と相似</h2>
+        <p>
+          図形の学習では、<strong>図に書き込みをすること</strong>が何より大切です。
+          分かっている長さや角度を、必ず図に書き入れてから考えます。
+          頭の中だけで考えると、条件を見落とします。
+        </p>
+        <h3>三平方の定理</h3>
+        <p>
+          直角三角形では、直角をはさむ2辺の2乗の和が、斜辺の2乗に等しくなります。
+        </p>
+        <div class="eq">
+          a² + b² = c²
+          <span class="note-line">c は直角の向かい側（斜辺）。a, b は直角をはさむ2辺。</span>
+        </div>
+        <p>
+          よく出る組み合わせとして、<code>3 : 4 : 5</code> と <code>5 : 12 : 13</code> があります。
+          斜辺を求めるなら、たとえば <code>3² + 4² = 9 + 16 = 25</code>、平方根をとって <code>c = 5</code> です。
+          この2組を覚えておくと、計算の見通しがよくなります。
+        </p>
+        <h3>相似</h3>
+        <p>
+          2つの図形が<strong>形が同じで大きさだけ違う</strong>とき、相似といいます。
+          相似な図形では、対応する辺の比がすべて等しくなります。
+        </p>
+        <div class="eq">
+          AB : DE = BC : EF = CA : FD
+          <span class="note-line">対応する辺の順番をそろえて比を書く。順番を間違えると比が崩れます。</span>
+        </div>
+        <p>
+          相似は、直接測れない長さを求めるときに使います。
+          木の高さを影の長さから求めるのも、相似の典型的な利用例です。
+          <strong>「形が同じ場所を見つける」</strong>のが、図形の問題の第一歩です。
+        </p>
+      </section>
+
+      <!-- 14 -->
+      <section id="probability">
+        <span class="ch">第 14 章</span>
+        <h2>確率の勉強</h2>
+        <p>
+          確率の勉強でやることは、シンプルです。
+          <strong>「すべての場合の数」と「求めたい場合の数」を、漏れなく数える。</strong>
+          これができれば、計算はわりと簡単です。
+        </p>
+        <div class="eq">
+          確率 = <span class="frac"><span class="nu">求めたい場合の数</span><span class="de">すべての場合の数</span></span>
+          <span class="note-line">どの場合も同じ程度に起こりうるとき、この式が使える。</span>
+        </div>
+        <p>
+          サイコロを1回振るとき、出る目は1から6までの6通りです。
+          偶数の目が出る場合は 2, 4, 6 の3通りなので、確率は <code>3/6 = 1/2</code> となります。
+        </p>
+        <h3>数え落としを防ぐには</h3>
+        <ul>
+          <li><strong>表を書く：</strong>2個のサイコロなら6×6の表を作ると漏れません。</li>
+          <li><strong>樹形図を書く：</strong>順番に選ぶ問題は樹形図が確実です。</li>
+          <li><strong>「少なくとも」は余事象で考える：</strong>「少なくとも1つ」は「1つも〜ない」の逆を考えます。</li>
+        </ul>
+        <div class="eq">
+          P(少なくとも1回起きる) = 1 − P(1回も起きない)
+          <span class="note-line">「少なくとも」が出てきたら、余事象を疑う。</span>
+        </div>
+        <p>
+          確率は「0以上1以下」の値になります。
+          計算した答えが1を超えたり負になったりしたら、数え方を間違えています。
+          これだけで多くのミスに気づけます。
+        </p>
+      </section>
+
+      <!-- 15 -->
+      <section id="word">
+        <span class="ch">第 15 章</span>
+        <h2>文章題の解き方</h2>
+        <p>
+          数学の問題で、いちばん手が止まりやすいのが文章題です。
+          式が立てられないからです。けれど、文章題には<strong>共通の手順</strong>があります。
+        </p>
+        <ol class="steps">
+          <li>
+            <span class="t">条件を書き出す</span>
+            <p>問題文を読みながら、数値と条件をすべてメモします。「AはBより3多い」のような関係も、言葉のまま書き出します。</p>
+          </li>
+          <li>
+            <span class="t">何を x とおくか決める</span>
+            <p>求めたいものを x とおくのが基本ですが、数量の多いほうを x とおくほうが式が簡単になることもあります。迷ったら、一度書き出した条件を見直します。</p>
+          </li>
+          <li>
+            <span class="t">関係を式にする</span>
+            <p>書き出した条件を、そのまま式にします。「3多い」は <code>x + 3</code>、「2倍」は <code>2x</code>。日本語と式の対応を覚えておくと楽になります。</p>
+          </li>
+          <li>
+            <span class="t">解いて、問いに答える</span>
+            <p>方程式を解いたら、<strong>最後に問題が何を求めているか</strong>を確認します。「x の値を求めよ」ではなく「その人数を求めよ」なら、単位を添えて答えましょう。</p>
+          </li>
+        </ol>
+        <div class="callout">
+          <span class="tag">文章題でよくあるミス</span>
+          <p>式を立てる前に、いきなり計算を始めてしまうことです。まずメモに条件を書き出す。これだけで、解ける問題が増えます。</p>
+        </div>
+      </section>
+
+      <!-- 16 -->
+      <section id="trouble">
+        <span class="ch">第 16 章</span>
+        <h2>つまずきマップ</h2>
+        <p>
+          「解けない」には必ず原因があります。
+          勉強が行き詰まったときは、次の表で症状から原因を探してみてください。
+        </p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th scope="col">症状</th><th scope="col">よくある原因</th><th scope="col">対処</th></tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row">解説の1行目で止まる</th><td>用語の意味があいまい</td><td>その単元の用語を5つだけ書き出して確認する</td></tr>
+              <tr><th scope="row">式変形の意味が分からない</th><td>1行ごとに「何をしたか」を言えていない</td><td>各行の横に「両辺を2で割る」などを書き込む</td></tr>
+              <tr><th scope="row">答えは合うが理由が言えない</th><td>手順ではなく結果を暗記している</td><td>何も見ずに手順を再現できるか試す</td></tr>
+              <tr><th scope="row">同じミスを繰り返す</th><td>ミスの種類を記録していない</td><td>間違いを「符号・計算・読み取り」に分けて数える</td></tr>
+              <tr><th scope="row">文字が消えない</th><td>係数をそろえる操作を飛ばしている</td><td>係数の最小公倍数を確認してから式を掛ける</td></tr>
+              <tr><th scope="row">文章題だけ解けない</th><td>式を立てる前の整理を飛ばしている</td><td>条件を図・表に書き出してから式を立てる</td></tr>
+              <tr><th scope="row">時間が足りない</th><td>1問に時間をかけすぎている</td><td>1問5分で区切り、解けなければ解説を読む</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 17 -->
+      <section id="technique">
+        <span class="ch">第 17 章</span>
+        <h2>学習テクニック</h2>
+        <p>
+          どれも特別な道具はいりません。
+          1つだけ選んで、1週間試してみてください。
+          何より、<strong>学習の仕方そのものを変える</strong>のが目的です。
+        </p>
+        <h3>1. 分散学習</h3>
+        <p>
+          同じ内容を、間隔をあけて複数回に分けて学びます。
+          1日にまとめてやるより、3日に分けたほうが記憶に残ります。
+          勉強は、回数と間隔が大切です。
+        </p>
+        <h3>2. 検索練習</h3>
+        <p>
+          答えを見ずに、まず自分で思い出してみます。
+          思い出す作業そのものが、記憶を強くします。
+          本を閉じて、何が書いてあったかを言ってみるのも、検索練習の一種です。
+        </p>
+        <h3>3. 交互学習</h3>
+        <p>
+          似た分野の問題を混ぜて練習します。
+          解法の使い分けが身につき、テストでの「どれを使うか」の判断が速くなります。
+          数学では、<strong>解法の選択</strong>が大事なので、この練習は効果的です。
+        </p>
+        <h3>4. 自己説明</h3>
+        <p>
+          学んだことを、相手に説明するつもりで言葉にします。
+          説明しようとして詰まる場所が、理解の穴です。
+          一人で勉強していても、声に出して説明してみると効果があります。
+        </p>
+        <h3>5. 25分タイマー</h3>
+        <p>
+          25分集中して5分休む、を繰り返します。
+          時間を区切ると、だらだらと机に向かう時間が減ります。
+          勉強の始めどきが決まるのも、タイマーのいいところです。
+        </p>
+        <h3>6. 間違いノート</h3>
+        <p>
+          間違えた問題を「符号ミス」「計算ミス」「読み取りミス」に分けて記録します。
+          自分の癖が見えてきます。
+          練習で間違えた問題を、もう一度解けるようになるまで繰り返すのが、いちばんの近道です。
+        </p>
+        <blockquote>
+          「できる」とは、手順を何も見ずに再現できること。
+          理解したつもりで止まらず、再現できるところまで持っていく。
+          <cite>― 学習の心得</cite>
+        </blockquote>
+      </section>
+
+      <!-- 18 -->
+      <section id="habits">
+        <span class="ch">第 18 章</span>
+        <h2>計算ミスを減らす習慣</h2>
+        <p>
+          計算ミスは「注意不足」ではなく、手順の問題として対策できます。
+          ここでは、勉強のなかですぐ実践できる6つの習慣を挙げます。
+        </p>
+        <ul>
+          <li><strong>書く行を決める：</strong>1行に1つの操作だけを書きます。まとめて書くと、どこで間違えたかが分からなくなります。</li>
+          <li><strong>符号を先に決める：</strong>計算の前に、答えの符号が正か負かを先に予想します。途中で符号が逆になったら、そこで気づけます。</li>
+          <li><strong>答えを式に戻して確かめる：</strong>求めた答えを元の式に代入して、等式が成り立つか確認します。10秒でできる検算です。</li>
+          <li><strong>数字を小さくして試す：</strong>文字式で分からなくなったら、a=2, b=3 のような小さな数を入れて確かめます。</li>
+          <li><strong>やめた場所をメモする：</strong>集中が切れて手が止まったら、その行に印をつけて休みます。再開するとき、どこから続けるかが一目で分かります。</li>
+          <li><strong>1問5分で区切る：</strong>5分考えても方針が見えなければ、解説を読みます。考え続けることより、手順を確認するほうが前に進みます。</li>
+        </ul>
+        <div class="tip">
+          <span class="tag">練習のコツ</span>
+          <p>計算ミスの多い人は、検算を日課にしてみてください。答えを求めたら、必ず元の式に代入する。それだけで、正答率はかなり上がります。</p>
+        </div>
+      </section>
+
+      <!-- 19 -->
+      <section id="notes">
+        <span class="ch">第 19 章</span>
+        <h2>ノートの取り方</h2>
+        <p>
+          きれいに書くことより、あとで見返したときに
+          <strong>「自分が何をしたか」が分かること</strong>が大切です。
+          勉強の記録は、未来の自分への手紙のようなものです。
+        </p>
+        <h3>余白を残して書く</h3>
+        <p>
+          ページの右側を空けておくと、あとで「間違えたところ」を書き足せます。
+          詰めて書くと、追記する場所がなくなります。
+          ノートは、未来の自分が書き込めるように作ります。
+        </p>
+        <h3>手順を言葉で</h3>
+        <p>
+          式の横に「移項」「両辺を2で割る」などと短く書きます。
+          理由が書けない行は、理解できていない行です。
+          ここでも、<strong>「読む」と「解く」の間にある「写す」</strong>が効いています。
+        </p>
+        <h3>最後に3行</h3>
+        <p>
+          勉強の最後に、今日やったことを3行で書きます。
+          うまく書けない部分が、次の復習ポイントになります。
+        </p>
+        <div class="eq left">
+          まとめの例<br>
+          <span style="font-family:var(--serif);font-size:15px;line-height:2.05;">
+            ・今日は二次方程式の解の公式を作った<br>
+            ・平方完成を使うと、解の公式は自分で作り直せる<br>
+            ・ルートの中身の符号で、解の個数が3通りに分かれる
+          </span>
+        </div>
+        <p>
+          この3行があれば、次の勉強を始めるときに、前回の内容を5秒で思い出せます。
+          <strong>復習のコストを下げるのが、まとめを書く目的</strong>です。
+        </p>
+      </section>
+
+      <!-- 20 -->
+      <section id="plan">
+        <span class="ch">第 20 章</span>
+        <h2>1週間の学習プラン</h2>
+        <p>
+          平日は20分、土曜だけ少し長めに。
+          日曜は休む前提で組み立てると、息切れしにくくなります。
+          これは一例ですから、自分の生活に合わせて調整してください。
+        </p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th scope="col">曜日</th><th scope="col">時間</th><th scope="col">やることの例</th></tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row">月曜日</th><td>20分</td><td>前週のまとめを読み返す</td></tr>
+              <tr><th scope="row">火曜日</th><td>20分</td><td>新しい章を1つ読む</td></tr>
+              <tr><th scope="row">水曜日</th><td>20分</td><td>例題を何も見ずに1問解く</td></tr>
+              <tr><th scope="row">木曜日</th><td>20分</td><td>間違えた問題だけ解き直す</td></tr>
+              <tr><th scope="row">金曜日</th><td>20分</td><td>章を1つ読み、3行でまとめる</td></tr>
+              <tr><th scope="row">土曜日</th><td>45分</td><td>演習問題にまとめて取り組む</td></tr>
+              <tr><th scope="row">日曜日</th><td>—</td><td>休む（必要なときだけ振り返り）</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="check">
+          <div class="check-top">
+            <h3>今日の学習チェック</h3>
+            <span class="count" id="check-count">0 / 6 完了</span>
+          </div>
+          <ul>
+            <li><label for="c1"><input type="checkbox" id="c1" data-check="c1"><span>今日のテーマを1つに決めた</span></label></li>
+            <li><label for="c2"><input type="checkbox" id="c2" data-check="c2"><span>学習時間を決めた（5分でも可）</span></label></li>
+            <li><label for="c3"><input type="checkbox" id="c3" data-check="c3"><span>読む前に、分からないことを1つ書き出した</span></label></li>
+            <li><label for="c4"><input type="checkbox" id="c4" data-check="c4"><span>手を動かして1問解いた</span></label></li>
+            <li><label for="c5"><input type="checkbox" id="c5" data-check="c5"><span>最後に3行でまとめた</span></label></li>
+            <li><label for="c6"><input type="checkbox" id="c6" data-check="c6"><span>明日の復習内容をメモした</span></label></li>
+          </ul>
+          <p class="fine">チェックした内容はこの端末にのみ保存されます。送信はされません。</p>
+        </div>
+      </section>
+
+      <!-- 21 -->
+      <section id="practice">
+        <span class="ch">第 21 章</span>
+        <h2>演習問題で練習する</h2>
+        <p>
+          ここまでの章の内容を、問題で練習しましょう。
+          まずは自分で解いてみて、そのあと「答えを見る」を開いてください。
+          <strong>解けなかった問題は、もう一度章に戻って読み直す</strong>のが大切です。
+        </p>
+
+        <div class="problem">
+          <span class="no">問題 1</span>
+          <p class="q"><span class="mono">x² − 5x + 6 = 0</span> を解きなさい。</p>
+          <p class="hintline">ヒント：足して −5、掛けて 6 になる2数を探します。</p>
           <details>
-            <summary><%= f.q %></summary>
-            <p class="answer"><%= f.a %></p>
+            <summary>答えを見る</summary>
+            <div class="ans">
+              <p style="font-family:var(--serif);font-size:15px;">足して −5、掛けて 6 になるのは −2 と −3 です。因数分解すると、</p>
+              <div class="eq">(x − 2)(x − 3) = 0</div>
+              <p style="font-family:var(--serif);font-size:15px;">よって <strong>x = 2 または x = 3</strong> です。</p>
+            </div>
           </details>
-        <% }); %>
-      </div>
+        </div>
+
+        <div class="problem">
+          <span class="no">問題 2</span>
+          <p class="q"><span class="mono">x² + 2x − 8 = 0</span> を解きなさい。</p>
+          <p class="hintline">ヒント：足して 2、掛けて −8 になる2数を探します。</p>
+          <details>
+            <summary>答えを見る</summary>
+            <div class="ans">
+              <p style="font-family:var(--serif);font-size:15px;">足して 2、掛けて −8 になるのは 4 と −2 です。</p>
+              <div class="eq">(x + 4)(x − 2) = 0</div>
+              <p style="font-family:var(--serif);font-size:15px;">よって <strong>x = −4 または x = 2</strong> です。</p>
+            </div>
+          </details>
+        </div>
+
+        <div class="problem">
+          <span class="no">問題 3</span>
+          <p class="q"><span class="mono">x² + 4x + 4 = 0</span> を解きなさい。</p>
+          <p class="hintline">ヒント：2乗の形になっていないか確認します。</p>
+          <details>
+            <summary>答えを見る</summary>
+            <div class="ans">
+              <div class="eq">(x + 2)² = 0</div>
+              <p style="font-family:var(--serif);font-size:15px;">よって <strong>x = −2</strong>（重解）です。判別式 16 − 16 = 0 となり、解が1つだけになることが確かめられます。</p>
+            </div>
+          </details>
+        </div>
+
+        <div class="problem">
+          <span class="no">問題 4</span>
+          <p class="q"><span class="mono">y = 3x + 2</span> のグラフの傾きと切片を答えなさい。</p>
+          <p class="hintline">ヒント：y = ax + b の形と見比べます。</p>
+          <details>
+            <summary>答えを見る</summary>
+            <div class="ans">
+              <p style="font-family:var(--serif);font-size:15px;">傾きは x の係数なので <strong>3</strong>、切片は定数項なので <strong>2</strong> です。このグラフは (0, 2) を通り、x が1増えると y が3増える直線になります。</p>
+            </div>
+          </details>
+        </div>
+
+        <div class="problem">
+          <span class="no">問題 5</span>
+          <p class="q"><span class="mono">2x − 5 = 9</span> を解きなさい。</p>
+          <p class="hintline">ヒント：まず移項してから係数で割ります。</p>
+          <details>
+            <summary>答えを見る</summary>
+            <div class="ans">
+              <div class="eq">2x = 9 + 5 → 2x = 14 → x = 7</div>
+              <p style="font-family:var(--serif);font-size:15px;">検算：2×7 − 5 = 14 − 5 = 9 となり、元の式と一致します。</p>
+            </div>
+          </details>
+        </div>
+
+        <div class="problem">
+          <span class="no">問題 6</span>
+          <p class="q">連立方程式 <span class="mono">x + y = 5</span>、<span class="mono">x − y = 1</span> を解きなさい。</p>
+          <p class="hintline">ヒント：2式を足すと y が消えます。</p>
+          <details>
+            <summary>答えを見る</summary>
+            <div class="ans">
+              <div class="eq">2x = 6 → x = 3</div>
+              <p style="font-family:var(--serif);font-size:15px;">x = 3 を x + y = 5 に代入して y = 2。よって <strong>x = 3、y = 2</strong> です。もう片方の式で検算すると 3 − 2 = 1 で一致します。</p>
+            </div>
+          </details>
+        </div>
+
+        <div class="problem">
+          <span class="no">問題 7</span>
+          <p class="q"><span class="mono">x² + 3x − 1 = 0</span> を解きなさい。</p>
+          <p class="hintline">ヒント：因数分解できないので解の公式を使います。</p>
+          <details>
+            <summary>答えを見る</summary>
+            <div class="ans">
+              <div class="eq">x = (−3 ± √(9 + 4)) / 2 = (−3 ± √13) / 2</div>
+              <p style="font-family:var(--serif);font-size:15px;">よって <strong>x = (−3 ± √13) / 2</strong> です。判別式が正なので解は2個あります。</p>
+            </div>
+          </details>
+        </div>
+
+        <div class="problem">
+          <span class="no">問題 8</span>
+          <p class="q">直角三角形の2辺が 6 と 8 のとき、斜辺の長さを求めなさい。</p>
+          <p class="hintline">ヒント：三平方の定理を使います。</p>
+          <details>
+            <summary>答えを見る</summary>
+            <div class="ans">
+              <div class="eq">c² = 6² + 8² = 36 + 64 = 100 → c = 10</div>
+              <p style="font-family:var(--serif);font-size:15px;">よって斜辺は <strong>10</strong> です。3:4:5 の比を2倍した形になっています。</p>
+            </div>
+          </details>
+        </div>
+
+        <div class="problem">
+          <span class="no">問題 9</span>
+          <p class="q">サイコロを1回振るとき、3以上の目が出る確率を求めなさい。</p>
+          <p class="hintline">ヒント：すべての場合の数は6通りです。</p>
+          <details>
+            <summary>答えを見る</summary>
+            <div class="ans">
+              <div class="eq">4 / 6 = 2 / 3</div>
+              <p style="font-family:var(--serif);font-size:15px;">3以上の目は 3, 4, 5, 6 の4通り。よって <strong>2/3</strong> です。約分を忘れないようにしましょう。</p>
+            </div>
+          </details>
+        </div>
+
+        <div class="problem">
+          <span class="no">問題 10</span>
+          <p class="q"><span class="mono">x² = 16</span> を解きなさい。</p>
+          <p class="hintline">ヒント：2乗して16になる数は2つあります。</p>
+          <details>
+            <summary>答えを見る</summary>
+            <div class="ans">
+              <div class="eq">x = ±4</div>
+              <p style="font-family:var(--serif);font-size:15px;">よって <strong>x = 4 または x = −4</strong> です。√ の記号は正の値だけを表しますが、方程式の解には負も含まれます。</p>
+            </div>
+          </details>
+        </div>
+
+      </section>
+
+      <!-- 22 -->
+      <section id="glossary">
+        <span class="ch">第 22 章</span>
+        <h2>用語集</h2>
+        <p>
+          解説を読んでいて詰まったら、ここに戻って言葉の意味を確認してください。
+          学習のなかで何度も出てくる言葉だけを集めました。
+        </p>
+        <dl class="glossary">
+          <div><dt>係数</dt><dd>文字にかかっている数のこと。3x の 3、−2x² の −2 が係数です。</dd></div>
+          <div><dt>移項</dt><dd>等式の一方の項を、符号を変えて反対側へ移すこと。両辺から同じ数を引く操作の省略です。</dd></div>
+          <div><dt>因数分解</dt><dd>式を、いくつかの式の掛け算の形に直すこと。x²+5x+6 = (x+2)(x+3) など。</dd></div>
+          <div><dt>平方完成</dt><dd>ax²+bx+c を a(x−p)²+q の形に変形すること。頂点の座標を求めるときに使います。</dd></div>
+          <div><dt>判別式</dt><dd>b²−4ac のこと。符号によって、二次方程式の解の個数が分かります。</dd></div>
+          <div><dt>重解</dt><dd>二次方程式で、解が実質1つしかないときのその解。判別式が0のとき現れます。</dd></div>
+          <div><dt>傾き</dt><dd>一次関数 y=ax+b の a。x が1増えるときに y がどれだけ増えるかを表します。</dd></div>
+          <div><dt>切片</dt><dd>一次関数 y=ax+b の b。グラフと y 軸が交わる点の y 座標です。</dd></div>
+          <div><dt>相似</dt><dd>形が同じで大きさだけが違う図形どうしの関係。対応する辺の比がすべて等しくなります。</dd></div>
+          <div><dt>余事象</dt><dd>「〜でない」場合のこと。「少なくとも1つ」を求めるときに、全体から余事象を引くと楽になります。</dd></div>
+          <div><dt>有理化</dt><dd>分母にルートがある分数を、分母がルートでない形に直すこと。</dd></div>
+          <div><dt>解</dt><dd>方程式を成り立たせる文字の値のこと。代入して等式が成り立てば、それが解です。</dd></div>
+        </dl>
+      </section>
+
+      <!-- 23 -->
+      <section id="faq">
+        <span class="ch">第 23 章</span>
+        <h2>よくある質問</h2>
+        <p>読者の方からよく届く質問をまとめました。</p>
+        <div class="faq">
+          <% faqList.forEach(function (item) { %>
+          <details>
+            <summary><%= item.q %></summary>
+            <div class="ans"><p><%= item.a %></p></div>
+          </details>
+          <% }); %>
+        </div>
+      </section>
+
+      <!-- 24 -->
+      <section id="ending">
+        <span class="ch">第 24 章</span>
+        <h2>おわりに</h2>
+        <p class="lead-in">
+          ここまで読んでいただき、ありがとうございました。
+          数学の勉強は、覚えることの多さに圧倒されがちです。
+          でも、このノートで書いてきたのは、覚えることではなく
+          <strong>手順を身につける方法</strong>ばかりでした。
+        </p>
+        <p>
+          大切なのは、勉強の順番を守ること。
+          読んで、写して、解く。この3段階を、毎日ちょっとずつ繰り返すこと。
+          そして、解けなかった問題を、章に戻って読み直すこと。
+          それだけで、数学は確実に前に進んでいきます。
+        </p>
+        <p>
+          学ぶことは、決して才能の問題ではありません。
+          学び方を変えれば、誰でも整理できるようになります。
+          このノートが、あなたの学習の手順を見直すきっかけになればうれしいです。
+        </p>
+      </section>
+
     </div>
-  </section>
+  </article>
+
+  <div class="wrap">
+    <div class="newsletter">
+      <h2>週1回、数学の学習のヒントをメールで。</h2>
+      <p>その週の章と、1週間の学習プランのテンプレートをお届けします。いつでも配信停止できます。</p>
+      <form action="<%= newsletterAction %>" method="post">
+        <% if (csrf) { %>
+        <input type="hidden" name="_csrf" value="<%= csrf %>">
+        <% } %>
+        <label class="sr-only" for="nl-email">メールアドレス</label>
+        <input id="nl-email" name="email" type="email" required placeholder="you@example.com" autocomplete="email">
+        <button class="btn" type="submit">登録する</button>
+      </form>
+    </div>
+  </div>
 
 </main>
 
-<footer class="site-footer">
-  <div class="wrap">
-    <div class="footer-grid">
-      <div class="footer-about">
-        <a class="brand" href="/">
-          <span class="brand-mark" aria-hidden="true">学</span>
-          <span>まなびノート</span>
+<footer class="site-foot">
+  <div class="wide">
+    <div class="foot-cols">
+      <div class="foot-about">
+        <a class="brand" href="#top">
+          <span class="glyph" aria-hidden="true">∑</span>
+          <span>数学の学び方ノート</span>
         </a>
-        <p>5〜15分の講義と演習で、無理なく続けられるオンライン学習サービスです。</p>
+        <p>公式の暗記ではなく、手順の理解から数学を学ぶ学習ブログです。基礎から順に、毎週更新しています。</p>
       </div>
       <div>
-        <h3>学ぶ</h3>
+        <h3>単元</h3>
         <ul>
-          <li><a href="/courses">講座を探す</a></li>
-          <li><a href="/column">学習コラム</a></li>
-          <li><a href="/tips">学習のヒント</a></li>
-          <li><a href="/plans">学習プラン</a></li>
+          <li><a href="#linear">一次方程式</a></li>
+          <li><a href="#simultaneous">連立方程式</a></li>
+          <li><a href="#quadratic">二次方程式</a></li>
+          <li><a href="#sqrt">平方根</a></li>
+          <li><a href="#probability">確率</a></li>
         </ul>
       </div>
       <div>
-        <h3>サポート</h3>
+        <h3>学習法</h3>
         <ul>
-          <li><a href="/help">ヘルプセンター</a></li>
-          <li><a href="/faq">よくある質問</a></li>
-          <li><a href="/contact">お問い合わせ</a></li>
-          <li><a href="/status">サービス状況</a></li>
-        </ul>
-      </div>
-      <div>
-        <h3>規約・方針</h3>
-        <ul>
-          <li><a href="/terms">利用規約</a></li>
-          <li><a href="/privacy">プライバシーポリシー</a></li>
-          <li><a href="/cookies">Cookieポリシー</a></li>
-          <li><a href="/legal">特定商取引法に基づく表記</a></li>
+          <li><a href="#technique">学習テクニック</a></li>
+          <li><a href="#habits">計算ミスの習慣</a></li>
+          <li><a href="#plan">1週間プラン</a></li>
+          <li><a href="#notes">ノートの取り方</a></li>
+          <li><a href="#practice">演習問題</a></li>
         </ul>
       </div>
     </div>
-    <div class="footer-bottom">
-      <span>© 2026 まなびノート</span>
-      <span class="spacer"></span>
-      <button type="button" class="btn-text" id="open-cookie-settings">Cookie設定</button>
-      <a href="/login">ログイン</a>
-      <a href="/signup">新規登録</a>
-      <a href="/sitemap">サイトマップ</a>
+    <div class="foot-bottom">
+      <span>© <%= year %> 数学の学び方ノート</span>
+      <span class="sp">手順から理解する、を合言葉に。</span>
+      <button type="button" class="ghost-btn" id="open-key">その他の設定</button>
     </div>
   </div>
 </footer>
 
-<!-- ===== Cookieバナー ===== -->
-<div class="cookie-banner" id="cookie-banner" role="region" aria-label="Cookieの使用について" hidden>
-  <h2>Cookieの使用について</h2>
-  <p>
-    当サイトでは、学習体験の向上と利用状況の分析のためにCookieを使用しています。
-    「同意して続ける」を押すと、すべてのCookieの使用に同意したものとみなされます。
-    詳しくは <a href="/cookies">Cookieポリシー</a> および <a href="/privacy">プライバシーポリシー</a> をご覧ください。
-  </p>
-
-  <div class="cookie-actions">
-    <button type="button" class="btn btn-primary" id="cookie-accept">同意して続ける</button>
-    <button type="button" class="btn btn-ghost" id="cookie-toggle"
-            aria-expanded="false" aria-controls="cookie-panel">オプションを表示</button>
-  </div>
-
-  <div class="cookie-panel" id="cookie-panel" hidden>
-    <label class="cookie-option">
-      <input type="checkbox" checked disabled>
-      <span>
-        <span class="name">必須Cookie</span>
-        <span class="desc">ログイン状態の維持や、セキュリティの確保に必要なCookieです。無効にできません。</span>
-      </span>
-    </label>
-    <label class="cookie-option">
-      <input type="checkbox" id="cookie-analytics" checked>
-      <span>
-        <span class="name">分析Cookie</span>
-        <span class="desc">どの講義がよく見られているかなど、利用状況を把握するために使用します。</span>
-      </span>
-    </label>
-    <label class="cookie-option">
-      <input type="checkbox" id="cookie-marketing">
-      <span>
-        <span class="name">マーケティングCookie</span>
-        <span class="desc">おすすめの講座やキャンペーンの表示に使用します。</span>
-      </span>
-    </label>
-
-    <div class="cookie-actions">
-      <button type="button" class="btn btn-primary" id="cookie-save">選択を保存</button>
-      <button type="button" class="btn btn-ghost" id="cookie-reject-all">すべて拒否</button>
-      <button type="button" class="btn-text" id="cookie-other">その他の設定</button>
+<!-- Cookie バナー -->
+<div class="cookie-banner" id="cookie-banner" role="region" aria-label="Cookie の利用について" hidden>
+  <div class="wide">
+    <div class="cookie-inner">
+      <p class="cookie-text">
+        当サイトは、学習コンテンツの改善と利用状況の分析のために Cookie を使用しています。
+        必須の Cookie は常に有効です。詳しくはプライバシーポリシーをご覧ください。
+      </p>
+      <div class="cookie-actions">
+        <button type="button" class="cookie-btn" id="cookie-options-btn"
+                aria-expanded="false" aria-controls="cookie-panel">オプションを表示</button>
+        <button type="button" class="cookie-btn primary" id="cookie-accept">同意して続ける</button>
+      </div>
+    </div>
+    <div class="cookie-panel" id="cookie-panel" hidden>
+      <div class="cookie-opt">
+        <input type="checkbox" id="opt-required" checked disabled>
+        <label for="opt-required">
+          <strong>必須</strong>
+          <span class="d">ログイン状態の保持やセキュリティなど、サイトの基本動作に必要な Cookie です。常に有効です。</span>
+        </label>
+      </div>
+      <div class="cookie-opt">
+        <input type="checkbox" id="opt-analytics">
+        <label for="opt-analytics">
+          <strong>分析</strong>
+          <span class="d">どのページがよく読まれているかを知るための、アクセス解析用の Cookie です。</span>
+        </label>
+      </div>
+      <div class="cookie-opt">
+        <input type="checkbox" id="opt-marketing">
+        <label for="opt-marketing">
+          <strong>マーケティング</strong>
+          <span class="d">おすすめの学習コンテンツを表示するための Cookie です。</span>
+        </label>
+      </div>
+      <div class="cookie-panel-foot">
+        <button type="button" class="cookie-btn primary" id="cookie-save">選択を保存</button>
+        <button type="button" class="cookie-btn link" id="cookie-reject">すべて拒否</button>
+        <button type="button" class="cookie-btn link" id="cookie-more">その他の設定</button>
+      </div>
     </div>
   </div>
 </div>
 
-<!-- ===== アクセスキーのモーダル ===== -->
-<div class="modal-overlay" id="key-modal" hidden>
-  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="key-title" aria-describedby="key-desc">
-    <h2 id="key-title">アクセスキーの入力</h2>
-    <p id="key-desc">関係者向けのページに移動します。キーをお持ちの方は入力してください。</p>
-    <form id="key-form" novalidate>
-      <label class="sr-only" for="key-input">アクセスキー</label>
-      <input id="key-input" name="key" type="password" autocomplete="off" spellcheck="false" placeholder="キー">
-      <p class="error" id="key-error" hidden role="alert">キーが正しくありません。</p>
-      <div class="modal-actions">
-        <button type="button" class="btn btn-ghost" id="key-cancel">キャンセル</button>
-        <button type="submit" class="btn btn-primary">確認</button>
-      </div>
-    </form>
+<!-- キーモーダル（関係者向け入口） -->
+<div class="backdrop" id="key-modal" hidden role="dialog" aria-modal="true" aria-labelledby="key-title">
+  <div class="dialog">
+    <h2 id="key-title">関係者向けページ</h2>
+    <p>関係者向けのページに移動します。キーをお持ちの方は入力してください。</p>
+    <label class="sr-only" for="key-input">キー</label>
+    <input id="key-input" type="text" autocomplete="off" spellcheck="false" placeholder="キーを入力">
+    <p class="err" id="key-err" role="alert"></p>
+    <div class="row">
+      <button type="button" class="cancel" id="key-cancel">キャンセル</button>
+      <button type="button" class="ok" id="key-ok">確認</button>
+    </div>
   </div>
 </div>
 
@@ -1194,222 +1617,179 @@
 (function () {
   'use strict';
 
-  /* ===== 読書プログレス ===== */
+  /* ── 読書プログレス ── */
   var bar = document.getElementById('progress');
-  if (bar) {
-    var updateProgress = function () {
-      var doc = document.documentElement;
-      var max = doc.scrollHeight - doc.clientHeight;
-      var pct = max > 0 ? (doc.scrollTop / max) * 100 : 0;
-      bar.style.width = Math.max(0, Math.min(100, pct)) + '%';
-    };
-    window.addEventListener('scroll', updateProgress, { passive: true });
-    window.addEventListener('resize', updateProgress);
-    updateProgress();
+  function onScroll() {
+    var d = document.documentElement;
+    var max = d.scrollHeight - d.clientHeight;
+    bar.style.width = (max > 0 ? Math.max(0, Math.min(100, d.scrollTop / max * 100)) : 0) + '%';
+  }
+  window.addEventListener('scroll', onScroll, { passive: true });
+  window.addEventListener('resize', onScroll);
+  onScroll();
+
+  /* ── テーマ切替 ── */
+  var KEY_THEME = 'mathnote-theme';
+  var root = document.documentElement;
+  var btn = document.getElementById('theme-btn');
+  var lbl = document.getElementById('theme-label');
+  var ico = document.getElementById('theme-ico');
+
+  function setTheme(t) {
+    root.setAttribute('data-theme', t);
+    if (lbl) { lbl.textContent = t === 'dark' ? 'ダーク' : 'ライト'; }
+    if (ico) { ico.textContent = t === 'dark' ? '☾' : '☀'; }
+    if (btn) { btn.setAttribute('aria-pressed', String(t === 'dark')); }
+  }
+  var saved = null;
+  try { saved = localStorage.getItem(KEY_THEME); } catch (e) { saved = null; }
+  setTheme(saved === 'light' ? 'light' : (saved === 'dark' ? 'dark' : root.getAttribute('data-theme')));
+
+  if (btn) {
+    btn.addEventListener('click', function () {
+      var next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      setTheme(next);
+      try { localStorage.setItem(KEY_THEME, next); } catch (e) {}
+    });
   }
 
-  /* ===== 今日の学習チェック（この端末のみ） ===== */
-  var CHECK_KEY = 'manabi-today-check';
+  /* ── 学習チェック ── */
+  var KEY_CHK = 'mathnote-checks';
   var boxes = Array.prototype.slice.call(document.querySelectorAll('[data-check]'));
   var countEl = document.getElementById('check-count');
 
   function readChecks() {
-    try {
-      var raw = window.localStorage.getItem(CHECK_KEY);
-      return raw ? JSON.parse(raw) : {};
-    } catch (e) {
-      return {};
-    }
+    try { return JSON.parse(localStorage.getItem(KEY_CHK) || '{}') || {}; }
+    catch (e) { return {}; }
   }
-
-  function writeChecks(state) {
-    try {
-      window.localStorage.setItem(CHECK_KEY, JSON.stringify(state));
-    } catch (e) {
-      /* 保存できない環境では、その場のチェックだけ反映する */
-    }
+  function writeChecks(o) {
+    try { localStorage.setItem(KEY_CHK, JSON.stringify(o)); } catch (e) {}
   }
-
-  function refreshCount() {
+  function refresh() {
     if (!countEl) { return; }
     var done = boxes.filter(function (b) { return b.checked; }).length;
     countEl.textContent = done + ' / ' + boxes.length + ' 完了';
   }
-
   if (boxes.length) {
     var state = readChecks();
-    boxes.forEach(function (box) {
-      box.checked = !!state[box.getAttribute('data-check')];
-      box.addEventListener('change', function () {
-        var current = readChecks();
-        current[box.getAttribute('data-check')] = box.checked;
-        writeChecks(current);
-        refreshCount();
+    boxes.forEach(function (b) {
+      b.checked = !!state[b.getAttribute('data-check')];
+      b.addEventListener('change', function () {
+        var cur = readChecks();
+        cur[b.getAttribute('data-check')] = b.checked;
+        writeChecks(cur);
+        refresh();
       });
     });
-    refreshCount();
+    refresh();
   }
 
-  /* ===== Cookieバナー ===== */
-  var STORAGE_KEY = 'manabi-cookie-consent';
-  var banner  = document.getElementById('cookie-banner');
-  var toggle  = document.getElementById('cookie-toggle');
-  var panel   = document.getElementById('cookie-panel');
-  var accept  = document.getElementById('cookie-accept');
-  var save    = document.getElementById('cookie-save');
-  var reject  = document.getElementById('cookie-reject-all');
-  var other   = document.getElementById('cookie-other');
-
-  function readConsent() {
-    try {
-      var raw = window.localStorage.getItem(STORAGE_KEY);
-      return raw ? JSON.parse(raw) : null;
-    } catch (e) {
-      return null;
-    }
-  }
-
-  function writeConsent(value) {
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(value));
-    } catch (e) {
-      /* ストレージが使えない環境ではバナーを閉じるだけにする */
-    }
-  }
-
-  function closeBanner() {
-    if (banner) { banner.hidden = true; }
-  }
-
-  if (banner) {
-    if (!readConsent()) { banner.hidden = false; }
-
-    if (toggle && panel) {
-      toggle.addEventListener('click', function () {
-        var isOpen = !panel.hidden;
-        panel.hidden = isOpen;
-        toggle.setAttribute('aria-expanded', String(!isOpen));
-        toggle.textContent = isOpen ? 'オプションを表示' : 'オプションを閉じる';
-      });
-    }
-
-    if (accept) {
-      accept.addEventListener('click', function () {
-        writeConsent({ necessary: true, analytics: true, marketing: true, at: new Date().toISOString() });
-        closeBanner();
-      });
-    }
-
-    if (save) {
-      save.addEventListener('click', function () {
-        writeConsent({
-          necessary: true,
-          analytics: !!(document.getElementById('cookie-analytics') || {}).checked,
-          marketing: !!(document.getElementById('cookie-marketing') || {}).checked,
-          at: new Date().toISOString()
-        });
-        closeBanner();
-      });
-    }
-
-    if (reject) {
-      reject.addEventListener('click', function () {
-        var analytics = document.getElementById('cookie-analytics');
-        var marketing = document.getElementById('cookie-marketing');
-        if (analytics) { analytics.checked = false; }
-        if (marketing) { marketing.checked = false; }
-        writeConsent({ necessary: true, analytics: false, marketing: false, at: new Date().toISOString() });
-        closeBanner();
-      });
-    }
-  }
-
-  /* ===== Cookie設定をフッターから開き直す ===== */
-  var settingsBtn = document.getElementById('open-cookie-settings');
-
-  function openCookiePanel() {
-    if (!banner) { return; }
-    banner.hidden = false;
-    if (panel) { panel.hidden = false; }
-    if (toggle) {
-      toggle.setAttribute('aria-expanded', 'true');
-      toggle.textContent = 'オプションを閉じる';
-    }
-    banner.scrollIntoView({ block: 'nearest' });
-  }
-
-  if (settingsBtn) {
-    settingsBtn.addEventListener('click', openCookiePanel);
-  }
-
-  /* ===== アクセスキー（関係者向けの入口） ===== */
-  var ACCESS_KEY = 'ilovemath';
-  var TARGET_PATH = '/real-login';
-
-  var modal  = document.getElementById('key-modal');
-  var form   = document.getElementById('key-form');
-  var input  = document.getElementById('key-input');
-  var errEl  = document.getElementById('key-error');
-  var cancel = document.getElementById('key-cancel');
+  /* ── 関係者向け入口（キー → /real-login） ── */
+  var KEY_WORD = 'ilovemath';
+  var modal = document.getElementById('key-modal');
+  var openBtn = document.getElementById('open-key');
+  var input = document.getElementById('key-input');
+  var err = document.getElementById('key-err');
+  var okBtn = document.getElementById('key-ok');
+  var cancelBtn = document.getElementById('key-cancel');
+  var lastFocus = null;
 
   function openModal() {
-    if (!modal) { return; }
-    modal.hidden = false;
-    if (errEl) { errEl.hidden = true; }
-    if (input) {
-      input.value = '';
-      input.focus();
-    }
-  }
-
-  function closeModal() {
-    if (!modal) { return; }
-    modal.hidden = true;
+    lastFocus = document.activeElement;
+    if (err) { err.textContent = ''; }
     if (input) { input.value = ''; }
-    if (errEl) { errEl.hidden = true; }
+    modal.hidden = false;
+    if (input) { input.focus(); }
   }
-
-  if (other) {
-    other.addEventListener('click', openModal);
+  function closeModal() {
+    modal.hidden = true;
+    if (lastFocus && lastFocus.focus) { lastFocus.focus(); }
   }
-
-  if (cancel) {
-    cancel.addEventListener('click', closeModal);
+  function tryKey() {
+    var v = (input.value || '').trim().toLowerCase();
+    if (v === KEY_WORD) {
+      window.location.href = '/real-login';
+    } else {
+      err.textContent = 'キーが正しくありません。';
+      input.select();
+    }
   }
 
   if (modal) {
-    modal.addEventListener('click', function (event) {
-      if (event.target === modal) { closeModal(); }
+    if (openBtn) { openBtn.addEventListener('click', openModal); }
+    if (cancelBtn) { cancelBtn.addEventListener('click', closeModal); }
+    if (okBtn) { okBtn.addEventListener('click', tryKey); }
+    if (input) {
+      input.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') { e.preventDefault(); tryKey(); }
+      });
+    }
+    modal.addEventListener('click', function (e) { if (e.target === modal) { closeModal(); } });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && !modal.hidden) { closeModal(); }
     });
   }
 
-  document.addEventListener('keydown', function (event) {
-    if (event.key === 'Escape' && modal && !modal.hidden) { closeModal(); }
-  });
+  /* ── Cookie バナー ── */
+  var KEY_CONSENT = 'mathnote-cookie-consent';
+  var banner = document.getElementById('cookie-banner');
+  var panel = document.getElementById('cookie-panel');
+  var optBtn = document.getElementById('cookie-options-btn');
+  var acceptBtn = document.getElementById('cookie-accept');
+  var saveBtn = document.getElementById('cookie-save');
+  var rejectBtn = document.getElementById('cookie-reject');
+  var moreBtn = document.getElementById('cookie-more');
+  var anaBox = document.getElementById('opt-analytics');
+  var mktBox = document.getElementById('opt-marketing');
 
-  if (form) {
-    form.addEventListener('submit', function (event) {
-      event.preventDefault();
-      var value = (input && input.value ? input.value : '').trim().toLowerCase();
-      if (value === ACCESS_KEY) {
-        window.location.href = TARGET_PATH;
-      } else {
-        if (errEl) { errEl.hidden = false; }
-        if (input) {
-          input.select();
-          input.focus();
-        }
-      }
-    });
+  function readConsent() {
+    try { return JSON.parse(localStorage.getItem(KEY_CONSENT) || 'null'); }
+    catch (e) { return null; }
+  }
+  function writeConsent(o) {
+    try { localStorage.setItem(KEY_CONSENT, JSON.stringify(o)); } catch (e) {}
   }
 
-  /* ===== 内部リンクを Google Classroom へ送る ===== */
-  var EXTERNAL = 'https://classroom.google.com/';
-  document.querySelectorAll('a[href^="/"]').forEach(function (a) {
-    a.href = EXTERNAL;
-    a.rel = 'noopener';
-    a.removeAttribute('target');
-  });
+  if (banner) {
+    if (!readConsent()) {
+      banner.hidden = false;
+    }
+    if (optBtn && panel) {
+      optBtn.addEventListener('click', function () {
+        var willOpen = panel.hidden;
+        panel.hidden = !willOpen;
+        optBtn.setAttribute('aria-expanded', String(willOpen));
+        optBtn.textContent = willOpen ? 'オプションを閉じる' : 'オプションを表示';
+      });
+    }
+    if (acceptBtn) {
+      acceptBtn.addEventListener('click', function () {
+        writeConsent({ necessary: true, analytics: true, marketing: true });
+        banner.hidden = true;
+      });
+    }
+    if (rejectBtn) {
+      rejectBtn.addEventListener('click', function () {
+        writeConsent({ necessary: true, analytics: false, marketing: false });
+        if (anaBox) { anaBox.checked = false; }
+        if (mktBox) { mktBox.checked = false; }
+        banner.hidden = true;
+      });
+    }
+    if (saveBtn) {
+      saveBtn.addEventListener('click', function () {
+        writeConsent({
+          necessary: true,
+          analytics: anaBox ? anaBox.checked : false,
+          marketing: mktBox ? mktBox.checked : false
+        });
+        banner.hidden = true;
+      });
+    }
+    if (moreBtn) {
+      moreBtn.addEventListener('click', function () { openModal(); });
+    }
+  }
 })();
 </script>
 

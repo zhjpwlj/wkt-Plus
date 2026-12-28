@@ -13,7 +13,7 @@
 <%
   const pageTitle = (typeof title !== 'undefined' && title)
     ? title
-    : '数学の学び方ノート ― 学習ブログ';
+    : '数学の学び方ノート ― 数学を学び直す人のための学習ブログ';
 
   const pageDesc = (typeof description !== 'undefined' && description)
     ? description
@@ -22,7 +22,7 @@
   const csrf = (typeof csrfToken !== 'undefined' && csrfToken) ? csrfToken : '';
   const initialTheme = (typeof theme !== 'undefined' && theme === 'light') ? 'light' : 'dark';
   const noticeText = (typeof notice !== 'undefined' && notice) ? notice : '';
-  const newsletterAction = (typeof newsletterAction !== 'undefined' && newsletterAction)
+  const newsletterUrl = (typeof newsletterAction !== 'undefined' && newsletterAction)
     ? newsletterAction
     : '#';
   const year = new Date().getFullYear();
@@ -1501,7 +1501,7 @@
     <div class="newsletter">
       <h2>週1回、数学の学習のヒントをメールで。</h2>
       <p>その週の章と、1週間の学習プランのテンプレートをお届けします。いつでも配信停止できます。</p>
-      <form action="<%= newsletterAction %>" method="post">
+      <form action="<%= newsletterUrl %>" method="post">
         <% if (csrf) { %>
         <input type="hidden" name="_csrf" value="<%= csrf %>">
         <% } %>

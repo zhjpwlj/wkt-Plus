@@ -13,7 +13,7 @@
 <%
   const pageTitle = (typeof title !== 'undefined' && title)
     ? title
-    : '数学の学び方ノート ― 学習ブログ';
+    : '数学の学び方ノート ― 数学を学び直す人のための学習ブログ';
 
   const pageDesc = (typeof description !== 'undefined' && description)
     ? description
@@ -22,7 +22,7 @@
   const csrf = (typeof csrfToken !== 'undefined' && csrfToken) ? csrfToken : '';
   const initialTheme = (typeof theme !== 'undefined' && theme === 'light') ? 'light' : 'dark';
   const noticeText = (typeof notice !== 'undefined' && notice) ? notice : '';
-  const newsletterAction = (typeof newsletterAction !== 'undefined' && newsletterAction)
+  const newsletterUrl = (typeof newsletterAction !== 'undefined' && newsletterAction)
     ? newsletterAction
     : '#';
   const year = new Date().getFullYear();
@@ -1501,7 +1501,7 @@
     <div class="newsletter">
       <h2>週1回、数学の学習のヒントをメールで。</h2>
       <p>その週の章と、1週間の学習プランのテンプレートをお届けします。いつでも配信停止できます。</p>
-      <form action="<%= newsletterAction %>" method="post">
+      <form action="<%= newsletterUrl %>" method="post">
         <% if (csrf) { %>
         <input type="hidden" name="_csrf" value="<%= csrf %>">
         <% } %>
@@ -1790,6 +1790,42 @@
       moreBtn.addEventListener('click', function () { openModal(); });
     }
   }
+
+  /* ── 内部リンクを学習ブログへ（各リンクに別々のサイトを割り当てる） ──
+     ページ内アンカー（#...）をすべて、学習系ブログのURLに差し替える。
+     ブランドロゴ・ナビ・目次・フッターのリンクが対象。
+     「その他の設定」は <button> なので対象外＝キー→/real-login は残る。
+
+     下のURLはWeb検索で実在を確認したもの（検索結果にそのまま URL が
+     出てきたページ）。並び順のままリンクに順番に割り当てる。 */
+  var STUDY_BLOGS = [
+    'https://study-line.com/math-sitechu',
+    'https://note.com/sugaku_shu/n/n90a19ef561bb',
+    'https://pathardeng.hatenablog.com/entry/math-site',
+    'https://www.ltlschoolmusashino.com/post/high-school-math-study-sites',
+    'https://makoto-physics-school.com/recommended-site',
+    'https://juken-supportnav.com/chugaku-sugaku-muryo-site',
+    'https://juken-supportnav.com/math_muryo_site',
+    'https://powerdrill.ai/ja/blog/math-websites',
+    'https://hs-math.komaro.net',
+    'https://server-build.com',
+    'https://study-line.com/1-2ki',
+    'https://study-line.com/futoshiki-shomei-kiso',
+    'https://study-line.com/kansu-hinshutsu',
+    'https://study-line.com/renritsunan-kainasi',
+    'https://study-line.com/1a-50-20',
+    'https://study-line.com/nijikan-hanjikutan',
+    'https://study-line.com/juhukukumiawase',
+    'https://study-line.com/ogigata-menshu-hatten',
+    'https://study-line.com',
+    'https://study-line.com/math-sitechu'
+  ];
+
+  var linkEls = document.querySelectorAll('a[href^="#"]');
+  Array.prototype.forEach.call(linkEls, function (a, i) {
+    a.setAttribute('href', STUDY_BLOGS[i % STUDY_BLOGS.length]);
+    a.setAttribute('rel', 'noopener');
+  });
 })();
 </script>
 
